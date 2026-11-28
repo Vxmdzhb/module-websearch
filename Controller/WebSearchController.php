@@ -13,7 +13,7 @@ use AstrX\Routing\UrlGenerator;
 use AstrX\Template\TemplateVars;
 use AstrX\WebSearch\WebSearchClient;
 use AstrX\Kernel\AbstractController;
-use AstrX\News\NewsPermission;
+use AstrX\Page\PagePermission;
 
 /**
  * Clear-web search — a no-JavaScript GET form that bridges to the standalone,
@@ -26,7 +26,7 @@ use AstrX\News\NewsPermission;
  * 'Controller'); its URL slug is WORDING_WEBSEARCH ('websearch'). All HTTP,
  * JSON parsing and sanitisation happen in WebSearchClient; this controller only
  * translates, shapes the view model and gates access. Public: gated by
- * NEWS_VIEW (granted to guests), exactly like the internal search.
+ * page.view (granted to guests), exactly like the internal search.
  *
  * Every result field arrives from WebSearchClient already stripped of markup and
  * is rendered through plain `{{ }}` (escaped) in web_search.html — never `{{&}}`
@@ -62,9 +62,8 @@ final class WebSearchController extends AbstractController
     {
         $this->t->load('WebSearch');
 
-        if ($this->gate->cannot(NewsPermission::VIEW)) {
-            http_response_code(404);
-            exit;
+        if ($this->gate->cannot(PagePermission::VIEW)) {
+            return $this->notFound();
         }
 
         $q    = self::queryStr($this->request, 'q');

@@ -4,7 +4,8 @@
        currentColor borders, px spacing, no rem/em, no border-radius. A single
        accent + a URL colour are layered on the RESULT CONTENT only — never on
        the shell navbar — so the page still reads as part of the site. */
-    #web_search{--ws-border:currentColor;--ws-accent:#5b9bff;--ws-url:#54b054;background:transparent;color:inherit;}
+    /* Accent colours mixed with the site's text colour, so they stay readable on light and dark site themes alike. */
+    #web_search{--ws-border:currentColor;--ws-accent:color-mix(in srgb, #5b9bff 45%, currentColor);--ws-url:color-mix(in srgb, #54b054 45%, currentColor);background:transparent;color:inherit;}
     #web_search a{text-decoration:none;color:inherit;}
     #web_search a:hover{text-decoration:underline;}
     .search-header{border-bottom:1px solid var(--ws-border);margin-bottom:8px;padding-bottom:5px;}
@@ -53,7 +54,7 @@
                 </select>
             </label>
             <label>{{lbl_per_page}}
-                <input type="number" name="per_page" min="1" max="100" value="{{cur_per_page}}" style="width:5em">
+                <input class="w5" type="number" name="per_page" min="1" max="100" value="{{cur_per_page}}">
             </label>
         </p>
     </form>
