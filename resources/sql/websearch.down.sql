@@ -5,6 +5,10 @@
 -- README to restore. Neither the internal site search ('search') nor the onion
 -- search ('onionsearch') is affected.
 
+DROP TABLE IF EXISTS `websearch_site_pref`;
+DROP TABLE IF EXISTS `websearch_lens`;
+DROP TABLE IF EXISTS `websearch_submission`;
+
 DELETE FROM `page` WHERE `module` = 'websearch';   -- cascades to meta/robots/closure/navbar_internal
 
 -- A nav entry whose page is gone is dangling: delete its id-allocator row,

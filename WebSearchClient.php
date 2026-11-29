@@ -43,11 +43,13 @@ final class WebSearchClient
      *   results: list<array{title:string,url:string,href:string,host:string,snippet:string}>
      * }
      */
-    public function search(string $query, int $page, string $type = '', string $sort = '', int $perPage = 0): array
+    public function search(string $query, int $page, string $type = '', string $sort = '', int $perPage = 0, string $operators = ''): array
     {
         $page = max(1, $page);
 
-        $raw = $this->fetch($query, $page, $type, $sort, $perPage);
+        // A lens's and the visitor's own rules ride along as engine operators
+        // (built and checked by Personal\LensRules, never typed by the visitor).
+        $raw = $this->fetch(trim($query . ' ' . $operators), $page, $type, $sort, $perPage);
         if ($raw === null) {
             return $this->unavailable($page);
         }
@@ -72,7 +74,7 @@ final class WebSearchClient
      * best pages, and the hosts linking to it and linked from it.
      *
      * @return array{ok:bool, found:bool, host:string, pages:int, first_fetched:int, last_fetched:int,
-     *               authority:float|null, languages:list<array{lang:string,count:int}>,
+     *               authority:float|null, quality:float|null, languages:list<array{lang:string,count:int}>,
      *               top_pages:list<array{title:string,url:string,href:string,fetched_at:int}>,
      *               inbound_links:int, linked_from:list<array{host:string,count:int}>,
      *               outbound_links:int, links_to:list<array{host:string,count:int}>, partial:bool}
@@ -81,7 +83,7 @@ final class WebSearchClient
     {
         $host = self::host($host);
         $empty = ['ok' => true, 'found' => false, 'host' => $host, 'pages' => 0, 'first_fetched' => 0, 'last_fetched' => 0,
-                  'authority' => null, 'languages' => [], 'top_pages' => [], 'inbound_links' => 0, 'linked_from' => [],
+                  'authority' => null, 'quality' => null, 'languages' => [], 'top_pages' => [], 'inbound_links' => 0, 'linked_from' => [],
                   'outbound_links' => 0, 'links_to' => [], 'partial' => false];
         if ($host === '') {
             return $empty;
@@ -103,6 +105,7 @@ final class WebSearchClient
                         'href' => $url, 'fetched_at' => max(0, self::i($p['fetched_at'] ?? null))];
         }
         $authority = $d['authority'] ?? null;
+        $quality = $d['quality'] ?? null;
         return [
             'ok'             => true,
             'found'          => true,
@@ -111,6 +114,7 @@ final class WebSearchClient
             'first_fetched'  => max(0, self::i($d['first_fetched'] ?? null)),
             'last_fetched'   => max(0, self::i($d['last_fetched'] ?? null)),
             'authority'      => is_int($authority) || is_float($authority) ? max(0.0, min(1.0, (float) $authority)) : null,
+            'quality'        => is_int($quality) || is_float($quality) ? max(0.0, min(1.0, (float) $quality)) : null,
             'languages'      => self::langCounts($d['languages'] ?? null),
             'top_pages'      => $pages,
             'inbound_links'  => max(0, self::i($d['inbound_links'] ?? null)),
@@ -155,6 +159,92 @@ final class WebSearchClient
             'fetched_at'  => max(0, self::i($d['fetched_at'] ?? null)),
             'lang'        => self::cleanText(self::s($d['lang'] ?? null)),
         ];
+    }
+
+    /**
+     * Send approved sites to the crawler's seed file (the engine's
+     * POST /api/seed). ok=false when the engine is unreachable or has no
+     * seed file.
+     *
+     * @param list<string> $urls
+     * @return array{ok:bool, queued:list<string>, known:list<string>, refused:list<string>}
+     */
+    public function seed(array $urls): array
+    {
+        $fail = ['ok' => false, 'queued' => [], 'known' => [], 'refused' => []];
+        $query = [];
+        foreach (array_slice($urls, 0, 100) as $u) {
+            $query[] = 'url=' . rawurlencode($u);
+        }
+        if ($query === []) {
+            return ['ok' => true] + $fail;
+        }
+        $context = stream_context_create(['http' => [
+            'method'          => 'POST',
+            'timeout'         => $this->config->timeoutSeconds(),
+            'ignore_errors'   => true,
+            'follow_location' => 0,
+            'max_redirects'   => 0,
+            'header'          => "Accept: application/json\r\nConnection: close\r\nContent-Length: 0\r\n",
+            'content'         => '',
+        ]]);
+        $raw = @file_get_contents($this->config->baseUrl() . '/api/seed?' . implode('&', $query), false, $context, 0, 1024 * 1024);
+        $lines = http_get_last_response_headers();
+        $first = is_array($lines) ? ($lines[0] ?? '') : '';
+        if (!is_string($raw) || preg_match('#^HTTP/\S+\s+200#', $first) !== 1) {
+            return $fail;
+        }
+        $d = json_decode($raw, true);
+        if (!is_array($d)) {
+            return $fail;
+        }
+        $list = static function (mixed $v): array {
+            $out = [];
+            foreach (is_array($v) ? $v : [] as $u) {
+                if (is_string($u)) {
+                    $out[] = self::cleanText($u);
+                }
+            }
+            return $out;
+        };
+        return ['ok' => true, 'queued' => $list($d['queued'] ?? null), 'known' => $list($d['known'] ?? null),
+                'refused' => $list($d['refused'] ?? null)];
+    }
+
+    /**
+     * A random sample of the index's sites, small and clean ones first.
+     *
+     * @return array{ok:bool, sites:list<array{host:string, url:string, href:string, title:string,
+     *               description:string, pages:int, quality:float|null}>}
+     */
+    public function explore(int $n, int $seed): array
+    {
+        [, $d] = $this->getJson('/api/explore?n=' . max(1, min(100, $n)) . '&seed=' . max(0, $seed));
+        if ($d === null) {
+            return ['ok' => false, 'sites' => []];
+        }
+        $sites = [];
+        foreach (is_array($d['sites'] ?? null) ? $d['sites'] : [] as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $url = self::cleanText(self::s($row['url'] ?? null));
+            $host = self::host(self::s($row['host'] ?? null));
+            if ($host === '' || self::safeHref($url) === '#') {
+                continue;
+            }
+            $q = $row['quality'] ?? null;
+            $sites[] = [
+                'host'        => $host,
+                'url'         => $url,
+                'href'        => $url,
+                'title'       => self::cleanText(self::s($row['title'] ?? null)),
+                'description' => self::cleanText(self::s($row['description'] ?? null)),
+                'pages'       => max(0, self::i($row['pages'] ?? null)),
+                'quality'     => is_int($q) || is_float($q) ? max(0.0, min(1.0, (float) $q)) : null,
+            ];
+        }
+        return ['ok' => true, 'sites' => $sites];
     }
 
     /**

@@ -1,0 +1,81 @@
+{{#admin_forbidden}}
+<div class="error-page"><h2>{{forbidden_message}}</h2></div>
+{{/admin_forbidden}}
+{{^admin_forbidden}}
+<h2>{{lbl_heading}}</h2>
+<p>{{lbl_intro}}</p>
+
+<h3>{{lbl_pending}}</h3>
+{{^has_pending}}<p><em>{{lbl_pending_none}}</em></p>{{/has_pending}}
+{{#has_pending}}
+<div class="table-scroll" tabindex="0" role="region" aria-label="{{lbl_pending}}">
+<table class="table">
+  <thead><tr><th class="tl">{{lbl_url}}</th><th class="tl">{{lbl_note}}</th><th class="tl">{{lbl_by}}</th><th class="tl">{{lbl_when}}</th><th></th></tr></thead>
+  <tbody>
+  {{#pending}}
+  <tr>
+    <td><code class="break-all">{{url}}</code></td>
+    <td>{{note}}</td>
+    <td>{{user}}</td>
+    <td>{{created_at}}</td>
+    <td>
+      <form method="POST" action="{{form_action}}" class="inline">
+        <input type="hidden" name="prg_id" value="{{prg_id}}">
+        <input type="hidden" name="_csrf"  value="{{csrf_token}}">
+        <input type="hidden" name="id" value="{{id}}">
+        <button type="submit" name="action" value="approve" class="input" aria-label="{{lbl_approve}} {{url}}">{{lbl_approve}}</button>
+        <button type="submit" name="action" value="reject" class="input" aria-label="{{lbl_reject}} {{url}}">{{lbl_reject}}</button>
+      </form>
+    </td>
+  </tr>
+  {{/pending}}
+  </tbody>
+</table>
+</div>
+{{/has_pending}}
+
+{{#has_reviewed}}
+<details>
+  <summary>{{lbl_reviewed}}</summary>
+  <table class="table">
+    <thead><tr><th class="tl">{{lbl_url}}</th><th class="tl">{{lbl_status}}</th><th class="tl">{{lbl_by}}</th><th class="tl">{{lbl_when}}</th></tr></thead>
+    <tbody>{{#reviewed}}<tr><td><code class="break-all">{{url}}</code></td><td>{{status_label}}</td><td>{{user}}</td><td>{{reviewed_at}}</td></tr>{{/reviewed}}</tbody>
+  </table>
+</details>
+{{/has_reviewed}}
+
+<h3>{{lbl_lenses}}</h3>
+<p>{{lbl_lenses_intro}}</p>
+{{#has_site_lenses}}
+<ul>
+{{#site_lenses}}
+  <li><strong>{{name}}</strong> {{description}} &middot; <a href="{{edit_url}}">{{lbl_lens_edit}}</a>
+    <form method="POST" action="{{form_action}}" class="inline">
+      <input type="hidden" name="prg_id" value="{{prg_id}}">
+      <input type="hidden" name="_csrf"  value="{{csrf_token}}">
+      <input type="hidden" name="action" value="delete_lens">
+      <input type="hidden" name="id" value="{{id}}">
+      <input type="submit" value="{{lbl_lens_delete}}" class="input" aria-label="{{lbl_lens_delete}} {{name}}">
+    </form>
+  </li>
+{{/site_lenses}}
+</ul>
+{{/has_site_lenses}}
+<form method="POST" action="{{form_action}}">
+  <input type="hidden" name="prg_id" value="{{prg_id}}">
+  <input type="hidden" name="_csrf"  value="{{csrf_token}}">
+  <input type="hidden" name="action" value="save_lens">
+  <input type="hidden" name="id" value="{{edit_lens_id}}">
+  <fieldset>
+    <legend>{{#is_editing_lens}}{{lbl_lens_edit}}: {{edit_lens_name}}{{/is_editing_lens}}{{^is_editing_lens}}{{lbl_lens_new}}{{/is_editing_lens}}</legend>
+    <p><label for="alens_name">{{lbl_lens_name}}:</label>
+       <input type="text" name="name" id="alens_name" class="input" maxlength="64" value="{{edit_lens_name}}" required></p>
+    <p><label for="alens_desc">{{lbl_lens_desc}}:</label>
+       <input type="text" name="description" id="alens_desc" class="input" maxlength="255" value="{{edit_lens_description}}"></p>
+    <p><label for="alens_rules">{{lbl_lens_rules}}:</label><br>
+       <textarea name="rules" id="alens_rules" rows="10" cols="60" spellcheck="false" aria-describedby="alens_rules_help">{{edit_lens_rules}}</textarea><br>
+       <small id="alens_rules_help">{{lbl_lens_rules_help}}</small></p>
+    <p><input type="submit" value="{{lbl_lens_save}}" class="input"></p>
+  </fieldset>
+</form>
+{{/admin_forbidden}}

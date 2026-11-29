@@ -1,0 +1,26 @@
+<h2>{{lbl_heading}}</h2>
+<p>{{lbl_intro}}</p>
+
+<form method="POST" action="{{form_action}}">
+  <input type="hidden" name="prg_id" value="{{prg_id}}">
+  <input type="hidden" name="_csrf"  value="{{csrf_token}}">
+  <p><label for="submit_url">{{lbl_url}}:</label>
+     <input type="url" name="url" id="submit_url" class="input" maxlength="2048" placeholder="https://" required></p>
+  <p><label for="submit_note">{{lbl_note}}:</label>
+     <input type="text" name="note" id="submit_note" class="input" maxlength="500" aria-describedby="submit_note_hint">
+     <small id="submit_note_hint">{{lbl_note_hint}}</small></p>
+  <p><input type="submit" value="{{lbl_send}}" class="input"></p>
+</form>
+
+<h3>{{lbl_mine}}</h3>
+{{^has_submissions}}<p><em>{{lbl_none}}</em></p>{{/has_submissions}}
+{{#has_submissions}}
+<div class="table-scroll" tabindex="0" role="region" aria-label="{{lbl_mine}}">
+<table class="table">
+  <thead><tr><th class="tl">{{lbl_url}}</th><th class="tl">{{lbl_note}}</th><th class="tl">{{lbl_status}}</th><th class="tl">{{lbl_when}}</th></tr></thead>
+  <tbody>
+  {{#submissions}}<tr><td><code class="break-all">{{url}}</code></td><td>{{note}}</td><td>{{status}}</td><td>{{created_at}}</td></tr>{{/submissions}}
+  </tbody>
+</table>
+</div>
+{{/has_submissions}}

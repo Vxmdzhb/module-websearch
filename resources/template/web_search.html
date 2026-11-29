@@ -54,6 +54,7 @@
 
     <div class="search-header"><h1>{{lbl_heading}}</h1></div>
     <p class="search-intro">{{lbl_intro}}</p>
+    <p class="search-links ws-tools"><a href="{{explore_url}}">{{lbl_explore}}</a>{{#logged_in}}<a href="{{prefs_url}}">{{lbl_prefs}}</a><a href="{{submit_url}}">{{lbl_submit_site}}</a>{{/logged_in}}</p>
 
     <nav class="search-verticals">
         {{#verticals}}<a href="{{url}}"{{#active}} class="active"{{/active}}>{{label}}</a>{{/verticals}}
@@ -74,7 +75,15 @@
             <label>{{lbl_per_page}}
                 <input class="w5" type="number" name="per_page" min="1" max="100" value="{{cur_per_page}}">
             </label>
+            {{#has_lenses}}
+            <label>{{lbl_lens}}
+                <select name="lens">
+                    {{#lens_options}}<option value="{{value}}"{{#selected}} selected{{/selected}}>{{label}}</option>{{/lens_options}}
+                </select>
+            </label>
+            {{/has_lenses}}
         </p>
+        {{#lens_active}}<p class="ws-dim">{{name}}: {{description}}</p>{{/lens_active}}
     </form>
 
     {{#view_site}}
@@ -89,8 +98,9 @@
             <tr><th>{{lbl_site_last}}</th><td>{{site_last}}</td></tr>
             <tr><th>{{lbl_site_authority}}</th><td>{{site_authority}}</td></tr>
             <tr><th>{{lbl_site_languages}}</th><td>{{site_languages}}</td></tr>
+            <tr><th>{{lbl_site_quality}}</th><td>{{site_quality}}</td></tr>
         </table>
-        <p><a href="{{site_search_url}}">{{lbl_site_search}}</a></p>
+        <p class="search-links"><a href="{{site_search_url}}">{{lbl_site_search}}</a>{{#site_prefs_url}}<a href="{{site_prefs_url}}">{{lbl_site_prefs}}</a>{{/site_prefs_url}}</p>
         <h3>{{lbl_site_top}}</h3>
         <ol>{{#site_top_pages}}<li><a class="ws-page" href="{{href}}" rel="noopener noreferrer nofollow">{{title}}</a> <span class="ws-dim">{{date}}</span> <a href="{{cached_url}}">[{{lbl_link_cached}}]</a></li>{{/site_top_pages}}</ol>
         <div class="ws-cols">

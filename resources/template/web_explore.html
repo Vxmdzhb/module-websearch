@@ -1,0 +1,31 @@
+<div id="web_explore">
+    <style>
+    #web_explore{--we-border:currentColor;--we-accent:color-mix(in srgb, #5b9bff 45%, currentColor);--we-url:color-mix(in srgb, #54b054 45%, currentColor);}
+    #web_explore a{text-decoration:none;color:inherit;}
+    #web_explore a:hover{text-decoration:underline;}
+    #web_explore .we-tools a{border:1px solid var(--we-accent);color:var(--we-accent);padding:2px 10px;margin-right:6px;}
+    #web_explore .we-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(16em,1fr));gap:10px;margin:12px 0;}
+    #web_explore .we-card{border:1px solid var(--we-border);padding:8px 10px;min-width:0;}
+    #web_explore .we-card h3{margin:0 0 2px;font-size:1.05em;overflow-wrap:anywhere;}
+    #web_explore .we-card h3 a{color:var(--we-accent);}
+    #web_explore .we-host{color:var(--we-url);font-size:12px;overflow-wrap:anywhere;}
+    #web_explore .we-desc{margin:4px 0;font-size:13px;overflow-wrap:anywhere;}
+    #web_explore .we-meta{font-size:12px;}
+    #web_explore .we-meta a{color:var(--we-accent);margin-right:8px;}
+    </style>
+    <h1>{{lbl_heading}}</h1>
+    <p>{{lbl_intro}}</p>
+    <p class="we-tools"><a href="{{again_url}}" rel="nofollow">{{lbl_again}}</a><a href="{{permalink}}" rel="nofollow">{{lbl_permalink}}</a><a href="{{search_url}}">{{lbl_search}}</a></p>
+    {{#explore_unavailable}}<p class="search-unavailable">{{lbl_unavailable}}</p>{{/explore_unavailable}}
+    {{#explore_empty}}<p><em>{{lbl_empty}}</em></p>{{/explore_empty}}
+    <div class="we-grid">
+    {{#explore_sites}}
+        <section class="we-card">
+            <h3><a href="{{href}}" rel="noopener noreferrer nofollow">{{title}}</a></h3>
+            <div class="we-host">{{host}}</div>
+            <p class="we-desc">{{description}}</p>
+            <div class="we-meta">{{pages}} &middot; <a href="{{site_url}}">{{lbl_site}}</a><a href="{{cached_url}}">{{lbl_cached}}</a></div>
+        </section>
+    {{/explore_sites}}
+    </div>
+</div>

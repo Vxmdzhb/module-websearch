@@ -9,6 +9,7 @@ use AstrX\Search\Tab\SearchHit;
 use AstrX\Search\Tab\SearchTab;
 use AstrX\Search\Tab\SearchTabPage;
 use AstrX\WebSearch\Controller\WebSearchController;
+use AstrX\WebSearch\Personal\Personalizer;
 
 /**
  * The Search page's "Web" tab: The web, through the websearch engine. The client has already cleaned every
@@ -20,6 +21,7 @@ final class WebSearchTab implements SearchTab
         private readonly WebSearchClient $client,
         private readonly Translator $t,
         private readonly UrlGenerator $urlGen,
+        private readonly Personalizer $personal,
     ) {}
 
     public function key(): string
@@ -43,7 +45,10 @@ final class WebSearchTab implements SearchTab
         $this->t->load('WebSearch');
         $slug = $this->t->t('WORDING_WEBSEARCH');
         $more = $this->urlGen->toPage($slug, ['q' => $query]);
-        $resp = $this->client->search($query, $page);
+        // The visitor's own site preferences apply here too (lenses are picked
+        // on the web search page itself).
+        $resp = $this->client->search($query, $page, operators: $this->personal->operators(null));
+        $member = $this->personal->userId() !== '';
         if (!$resp['ok']) {
             return SearchTabPage::unavailable($more);
         }
@@ -54,7 +59,7 @@ final class WebSearchTab implements SearchTab
                 url:        $r['href'],
                 displayUrl: $r['url'],
                 snippet:    $r['snippet'],
-                links:      WebSearchController::resultLinks($this->urlGen, $this->t, $slug, $r['url'], $r['host']),
+                links:      WebSearchController::resultLinks($this->urlGen, $this->t, $slug, $r['url'], $r['host'], $member),
             );
         }
         $pages = max(1, intdiv($resp['total'] + max(1, $resp['page_size']) - 1, max(1, $resp['page_size'])));

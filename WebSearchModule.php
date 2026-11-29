@@ -31,10 +31,15 @@ final class WebSearchModule implements Module
             'guards'       => [],
             // Page file_name => controller. Resolved by Site\ControllerMap.
             'controllers'  => [
-                'web_search' => \AstrX\WebSearch\Controller\WebSearchController::class,
+                'web_search'      => \AstrX\WebSearch\Controller\WebSearchController::class,
+                'web_prefs'       => \AstrX\WebSearch\Controller\WebPrefsController::class,
+                'web_submit'      => \AstrX\WebSearch\Controller\WebSubmitController::class,
+                'web_explore'     => \AstrX\WebSearch\Controller\WebExploreController::class,
+                'admin_websearch' => \AstrX\WebSearch\Controller\AdminWebsearchController::class,
             ],
-            // The page sits under Search in the menu.
-            'nav_section'  => ['web_search' => 'site_search'],
+            // The pages sit under Search in the menu.
+            'nav_section'  => ['web_search' => 'site_search', 'web_prefs' => 'site_search',
+                               'web_submit' => 'site_search', 'web_explore' => 'site_search'],
             // A tab on the site's Search page.
             'extensions'   => [
                 \AstrX\Search\Tab\SearchTab::class => [\AstrX\WebSearch\WebSearchTab::class],

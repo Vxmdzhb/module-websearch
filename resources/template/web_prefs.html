@@ -1,0 +1,93 @@
+<h2>{{lbl_heading}}</h2>
+<p>{{lbl_intro}}</p>
+
+<h3>{{lbl_sites}}</h3>
+<form method="POST" action="{{form_action}}">
+  <input type="hidden" name="prg_id" value="{{prg_id}}">
+  <input type="hidden" name="_csrf"  value="{{csrf_token}}">
+  <input type="hidden" name="action" value="set_pref">
+  <p>
+    <label for="pref_host">{{lbl_site}}:</label>
+    <input type="text" name="host" id="pref_host" class="input" value="{{pref_host}}" maxlength="253" autocomplete="off" placeholder="example.com" required>
+    <label for="pref_rule">{{lbl_action}}:</label>
+    <select name="rule" id="pref_rule" class="input">
+      {{#pref_actions}}<option value="{{value}}"{{#selected}} selected{{/selected}}>{{label}}</option>{{/pref_actions}}
+    </select>
+    <input type="submit" value="{{lbl_save}}" class="input">
+  </p>
+  <p><small>{{lbl_actions_help}}</small></p>
+</form>
+{{^has_prefs}}<p><em>{{lbl_none}}</em></p>{{/has_prefs}}
+{{#has_prefs}}
+<div class="table-scroll" tabindex="0" role="region" aria-label="{{lbl_sites}}">
+<table class="table">
+  <thead><tr><th class="tl">{{lbl_site}}</th><th class="tl">{{lbl_action}}</th><th></th></tr></thead>
+  <tbody>
+  {{#prefs}}
+  <tr>
+    <td><code>{{host}}</code></td>
+    <td>{{action}}</td>
+    <td>
+      <form method="POST" action="{{form_action}}">
+        <input type="hidden" name="prg_id" value="{{prg_id}}">
+        <input type="hidden" name="_csrf"  value="{{csrf_token}}">
+        <input type="hidden" name="action" value="remove_pref">
+        <input type="hidden" name="host" value="{{host}}">
+        <input type="submit" value="{{lbl_remove}}" class="input" aria-label="{{lbl_remove}} {{host}}">
+      </form>
+    </td>
+  </tr>
+  {{/prefs}}
+  </tbody>
+</table>
+</div>
+{{/has_prefs}}
+
+<h3>{{lbl_lenses}}</h3>
+<p>{{lbl_lenses_intro}}</p>
+
+<h4>{{lbl_lens_own}}</h4>
+{{^has_own_lenses}}<p><em>{{lbl_lens_none_own}}</em></p>{{/has_own_lenses}}
+{{#has_own_lenses}}
+<ul>
+{{#own_lenses}}
+  <li><strong>{{name}}</strong> {{description}} &middot; <a href="{{use_url}}">{{lbl_lens_use}}</a> &middot; <a href="{{edit_url}}">{{lbl_lens_edit}}</a>
+    <form method="POST" action="{{form_action}}" class="inline">
+      <input type="hidden" name="prg_id" value="{{prg_id}}">
+      <input type="hidden" name="_csrf"  value="{{csrf_token}}">
+      <input type="hidden" name="action" value="delete_lens">
+      <input type="hidden" name="id" value="{{id}}">
+      <input type="submit" value="{{lbl_lens_delete}}" class="input" aria-label="{{lbl_lens_delete}} {{name}}">
+    </form>
+  </li>
+{{/own_lenses}}
+</ul>
+{{/has_own_lenses}}
+
+<form method="POST" action="{{form_action}}">
+  <input type="hidden" name="prg_id" value="{{prg_id}}">
+  <input type="hidden" name="_csrf"  value="{{csrf_token}}">
+  <input type="hidden" name="action" value="save_lens">
+  <input type="hidden" name="id" value="{{edit_lens_id}}">
+  <fieldset>
+    <legend>{{#is_editing_lens}}{{lbl_lens_edit}}: {{edit_lens_name}}{{/is_editing_lens}}{{^is_editing_lens}}{{lbl_lens_new}}{{/is_editing_lens}}</legend>
+    <p><label for="lens_name">{{lbl_lens_name}}:</label>
+       <input type="text" name="name" id="lens_name" class="input" maxlength="64" value="{{edit_lens_name}}" required></p>
+    <p><label for="lens_desc">{{lbl_lens_desc}}:</label>
+       <input type="text" name="description" id="lens_desc" class="input" maxlength="255" value="{{edit_lens_description}}"></p>
+    <p><label for="lens_rules">{{lbl_lens_rules}}:</label><br>
+       <textarea name="rules" id="lens_rules" rows="8" cols="60" spellcheck="false" aria-describedby="lens_rules_help">{{edit_lens_rules}}</textarea><br>
+       <small id="lens_rules_help">{{lbl_lens_rules_help}}</small></p>
+    <p><input type="submit" value="{{lbl_lens_save}}" class="input"></p>
+  </fieldset>
+</form>
+
+{{#has_site_lenses}}
+<h4>{{lbl_lens_site}}</h4>
+{{#site_lenses}}
+<details>
+  <summary><strong>{{name}}</strong> {{description}} &middot; <a href="{{use_url}}">{{lbl_lens_use}}</a></summary>
+  <pre>{{rules}}</pre>
+</details>
+{{/site_lenses}}
+{{/has_site_lenses}}

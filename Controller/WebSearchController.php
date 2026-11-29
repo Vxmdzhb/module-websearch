@@ -11,6 +11,7 @@ use AstrX\Result\DiagnosticsCollector;
 use AstrX\Result\Result;
 use AstrX\Routing\UrlGenerator;
 use AstrX\Template\TemplateVars;
+use AstrX\WebSearch\Personal\Personalizer;
 use AstrX\WebSearch\WebSearchClient;
 use AstrX\Kernel\AbstractController;
 use AstrX\Page\PagePermission;
@@ -46,6 +47,7 @@ final class WebSearchController extends AbstractController
         private readonly Translator             $t,
         private readonly UrlGenerator           $urlGen,
         private readonly WebSearchClient        $client,
+        private readonly Personalizer           $personal,
     ) {
         parent::__construct($collector);
     }
@@ -93,6 +95,22 @@ final class WebSearchController extends AbstractController
         $slug       = $this->t->t('WORDING_WEBSEARCH');
         $formAction = $this->urlGen->toPage($slug);
 
+        // The lens the visitor picked (the site's or their own), if any.
+        $lens = $this->personal->lens(self::queryInt($this->request, 'lens', 0));
+        $lensId = $lens['id'] ?? 0;
+        $loggedIn = $this->personal->userId() !== '';
+        $lensOptions = [['value' => 0, 'label' => $this->t->t('websearch.lens.none'), 'selected' => $lensId === 0]];
+        foreach ($this->personal->lenses() as $l) {
+            $lensOptions[] = ['value' => $l['id'], 'label' => $l['name'], 'selected' => $l['id'] === $lensId];
+        }
+        $this->ctx->set('lens_options', $lensOptions);
+        $this->ctx->set('has_lenses', count($lensOptions) > 1);
+        $this->ctx->set('lens_active', $lens !== null ? [['name' => $lens['name'], 'description' => $lens['description']]] : []);
+        $this->ctx->set('logged_in', $loggedIn);
+        $this->ctx->set('explore_url', $this->urlGen->toPage($this->t->t('WORDING_WEB_EXPLORE')));
+        $this->ctx->set('prefs_url', $this->urlGen->toPage($this->t->t('WORDING_WEB_PREFS')));
+        $this->ctx->set('submit_url', $this->urlGen->toPage($this->t->t('WORDING_WEB_SUBMIT')));
+
         $this->ctx->set('view_site', false);
         $this->ctx->set('view_cached', false);
         $siteParam   = self::queryStr($this->request, 'site');
@@ -104,7 +122,7 @@ final class WebSearchController extends AbstractController
         }
         // Carried on every tab / pager / form link so the vertical, order and
         // page size survive navigation.
-        $state = ['type' => $type, 'order' => $order, 'per_page' => $perPage];
+        $state = ['type' => $type, 'order' => $order, 'per_page' => $perPage] + ($lensId > 0 ? ['lens' => $lensId] : []);
 
         $searched    = $q !== '';
         $unavailable = false;
@@ -116,7 +134,7 @@ final class WebSearchController extends AbstractController
         $nextUrl     = '';
 
         if ($searched) {
-            $resp = $this->client->search($q, $page, $engineType, $engineSort, $perPage);
+            $resp = $this->client->search($q, $page, $engineType, $engineSort, $perPage, $this->personal->operators($lens));
             if ($resp['ok']) {
                 $total    = $resp['total'];
                 $page     = $resp['page'];
@@ -130,7 +148,7 @@ final class WebSearchController extends AbstractController
                         'href'    => $r['href'],
                         'host'    => $r['host'],
                         'snippet' => $r['snippet'],
-                        'links'   => self::resultLinks($this->urlGen, $this->t, $slug, $r['url'], $r['host']),
+                        'links'   => self::resultLinks($this->urlGen, $this->t, $slug, $r['url'], $r['host'], $loggedIn),
                     ];
                 }
                 $last = max(1, intdiv($total + $pageSize - 1, $pageSize));
@@ -165,7 +183,7 @@ final class WebSearchController extends AbstractController
         $this->ctx->set('cur_type',         $type);
         $this->ctx->set('cur_order',        $order);
         $this->ctx->set('cur_per_page',     $perPage);
-        $this->ctx->set('verticals',        $this->buildVerticals($slug, $q, $type, $order, $perPage));
+        $this->ctx->set('verticals',        $this->buildVerticals($slug, $q, $type, $order, $perPage, $lensId));
         $this->ctx->set('order_options',    $this->buildOrderOptions($order));
 
         $this->ctx->set('has_prev', $hasPrev);
@@ -184,7 +202,7 @@ final class WebSearchController extends AbstractController
      *
      * @return list<array{label:string,url:string}>
      */
-    public static function resultLinks(UrlGenerator $urlGen, Translator $t, string $slug, string $url, string $host): array
+    public static function resultLinks(UrlGenerator $urlGen, Translator $t, string $slug, string $url, string $host, bool $member = false): array
     {
         $links = [];
         if ($url !== '' && $url !== '#') {
@@ -193,6 +211,11 @@ final class WebSearchController extends AbstractController
         $host = WebSearchClient::host($host);
         if ($host !== '') {
             $links[] = ['label' => $t->t('websearch.link.site'), 'url' => $urlGen->toPage($slug, ['site' => $host])];
+            if ($member) {
+                // Boost, lower, block or pin this site, on the preferences page.
+                $links[] = ['label' => $t->t('websearch.link.prefs'),
+                            'url' => $urlGen->toPage($t->t('WORDING_WEB_PREFS'), ['host' => $host])];
+            }
         }
         return $links;
     }
@@ -209,6 +232,9 @@ final class WebSearchController extends AbstractController
         $this->ctx->set('site_first', self::date($r['first_fetched']));
         $this->ctx->set('site_last', self::date($r['last_fetched']));
         $this->ctx->set('site_authority', $r['authority'] !== null ? number_format($r['authority'] * 100, 1) . ' / 100' : '—');
+        $this->ctx->set('site_quality', $r['quality'] !== null ? number_format($r['quality'] * 100, 0) . ' / 100' : '—');
+        $this->ctx->set('site_prefs_url', $this->personal->userId() !== ''
+            ? $this->urlGen->toPage($this->t->t('WORDING_WEB_PREFS'), ['host' => $r['host']]) : '');
         $this->ctx->set('site_languages', implode(', ', array_map(
             static fn(array $l): string => $l['lang'] . ' (' . $l['count'] . ')', $r['languages'])) ?: '—');
         $this->ctx->set('site_search_url', $this->urlGen->toPage($slug, ['q' => 'site:' . $r['host']]));
@@ -301,11 +327,11 @@ final class WebSearchController extends AbstractController
      *
      * @return list<array{key:string,label:string,url:string,active:bool}>
      */
-    private function buildVerticals(string $slug, string $q, string $type, string $order, int $perPage): array
+    private function buildVerticals(string $slug, string $q, string $type, string $order, int $perPage, int $lensId = 0): array
     {
         $out = [];
         foreach (self::VERTICALS as $v) {
-            $params = ['type' => $v, 'order' => $order, 'per_page' => $perPage];
+            $params = ['type' => $v, 'order' => $order, 'per_page' => $perPage] + ($lensId > 0 ? ['lens' => $lensId] : []);
             if ($q !== '') {
                 $params['q'] = $q;
             }
@@ -352,6 +378,12 @@ final class WebSearchController extends AbstractController
             'lbl_site_last'      => 'websearch.site.last',
             'lbl_site_authority' => 'websearch.site.authority',
             'lbl_site_languages' => 'websearch.site.languages',
+            'lbl_site_quality'   => 'websearch.site.quality',
+            'lbl_site_prefs'     => 'websearch.site.prefs',
+            'lbl_lens'           => 'websearch.lens.label',
+            'lbl_explore'        => 'websearch.explore.link',
+            'lbl_prefs'          => 'websearch.prefs.link',
+            'lbl_submit_site'    => 'websearch.submit.link',
             'lbl_site_top'       => 'websearch.site.top',
             'lbl_site_inbound'   => 'websearch.site.inbound',
             'lbl_site_outbound'  => 'websearch.site.outbound',
