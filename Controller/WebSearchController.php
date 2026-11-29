@@ -148,7 +148,8 @@ final class WebSearchController extends AbstractController
                         'href'    => $r['href'],
                         'host'    => $r['host'],
                         'snippet' => $r['snippet'],
-                        'links'   => self::resultLinks($this->urlGen, $this->t, $slug, $r['url'], $r['host'], $loggedIn),
+                        'links'   => self::resultLinks($this->urlGen, $this->t, $slug, $r['url'], $r['host'], $loggedIn,
+                            $r['title'], $this->urlGen->toPage($slug, ['q' => $q] + $state + ($page > 1 ? ['page' => $page] : []))),
                     ];
                 }
                 $last = max(1, intdiv($total + $pageSize - 1, $pageSize));
@@ -197,13 +198,17 @@ final class WebSearchController extends AbstractController
     }
 
     /**
-     * The "Cached" and "Site" links under a result. Static, so the Search
-     * page's Web tab builds the same ones.
+     * The "Cached" and "Site" links under a result, and for members
+     * "Personalize" and "Report" (to the moderators; $title names the result
+     * in the report, $back is where the report form returns). Static, so the
+     * Search page's Web tab builds the same ones.
      *
      * @return list<array{label:string,url:string}>
      */
-    public static function resultLinks(UrlGenerator $urlGen, Translator $t, string $slug, string $url, string $host, bool $member = false): array
-    {
+    public static function resultLinks(
+        UrlGenerator $urlGen, Translator $t, string $slug, string $url, string $host,
+        bool $member = false, string $title = '', string $back = '',
+    ): array {
         $links = [];
         if ($url !== '' && $url !== '#') {
             $links[] = ['label' => $t->t('websearch.link.cached'), 'url' => $urlGen->toPage($slug, ['cached' => $url])];
@@ -216,6 +221,12 @@ final class WebSearchController extends AbstractController
                 $links[] = ['label' => $t->t('websearch.link.prefs'),
                             'url' => $urlGen->toPage($t->t('WORDING_WEB_PREFS'), ['host' => $host])];
             }
+        }
+        if ($member && preg_match('~^https?://~i', $url) === 1) {
+            $links[] = ['label' => $t->t('websearch.link.report'),
+                        'url' => $urlGen->toPage($t->t('WORDING_REPORT'), array_filter([
+                            'type' => 'result', 'id' => $url, 'title' => mb_substr($title, 0, 200), 'back' => $back,
+                        ], static fn (string $v): bool => $v !== ''))];
         }
         return $links;
     }

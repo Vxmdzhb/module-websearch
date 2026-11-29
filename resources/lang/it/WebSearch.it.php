@@ -45,6 +45,7 @@ return [
     'websearch.cached.missing' => 'Questa pagina non è nell\'indice.',
     'websearch.cached.truncated' => 'Di una pagina lunga si conserva solo l\'inizio.',
     'websearch.link.prefs' => 'Personalizza',
+    'websearch.link.report' => 'Segnala',
     'websearch.site.quality' => 'Qualità delle pagine',
     'websearch.site.prefs' => 'Promuovi, abbassa, blocca o fissa questo sito',
     'websearch.lens.label' => 'Lente',

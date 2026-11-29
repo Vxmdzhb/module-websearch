@@ -59,7 +59,7 @@ final class WebSearchTab implements SearchTab
                 url:        $r['href'],
                 displayUrl: $r['url'],
                 snippet:    $r['snippet'],
-                links:      WebSearchController::resultLinks($this->urlGen, $this->t, $slug, $r['url'], $r['host'], $member),
+                links:      WebSearchController::resultLinks($this->urlGen, $this->t, $slug, $r['url'], $r['host'], $member, $r['title']),
             );
         }
         $pages = max(1, intdiv($resp['total'] + max(1, $resp['page_size']) - 1, max(1, $resp['page_size'])));
