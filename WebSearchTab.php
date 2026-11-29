@@ -8,6 +8,7 @@ use AstrX\Routing\UrlGenerator;
 use AstrX\Search\Tab\SearchHit;
 use AstrX\Search\Tab\SearchTab;
 use AstrX\Search\Tab\SearchTabPage;
+use AstrX\WebSearch\Controller\WebSearchController;
 
 /**
  * The Search page's "Web" tab: The web, through the websearch engine. The client has already cleaned every
@@ -40,7 +41,8 @@ final class WebSearchTab implements SearchTab
     public function search(string $query, int $page): SearchTabPage
     {
         $this->t->load('WebSearch');
-        $more = $this->urlGen->toPage($this->t->t('WORDING_WEBSEARCH'), ['q' => $query]);
+        $slug = $this->t->t('WORDING_WEBSEARCH');
+        $more = $this->urlGen->toPage($slug, ['q' => $query]);
         $resp = $this->client->search($query, $page);
         if (!$resp['ok']) {
             return SearchTabPage::unavailable($more);
@@ -52,6 +54,7 @@ final class WebSearchTab implements SearchTab
                 url:        $r['href'],
                 displayUrl: $r['url'],
                 snippet:    $r['snippet'],
+                links:      WebSearchController::resultLinks($this->urlGen, $this->t, $slug, $r['url'], $r['host']),
             );
         }
         $pages = max(1, intdiv($resp['total'] + max(1, $resp['page_size']) - 1, max(1, $resp['page_size'])));

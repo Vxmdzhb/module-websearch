@@ -28,6 +28,10 @@ use AstrX\Page\PagePermission;
  * translates, shapes the view model and gates access. Public: gated by
  * page.view (granted to guests), exactly like the internal search.
  *
+ * Two more views hang off the results: `?site=<host>`, what the index knows
+ * about a site, and `?cached=<url>`, the text of a page as it was crawled, so
+ * a visitor can read it without visiting the site.
+ *
  * Every result field arrives from WebSearchClient already stripped of markup and
  * is rendered through plain `{{ }}` (escaped) in web_search.html — never `{{&}}`
  * — so crawled, untrusted content has zero XSS surface on the AstrX side.
@@ -88,6 +92,16 @@ final class WebSearchController extends AbstractController
 
         $slug       = $this->t->t('WORDING_WEBSEARCH');
         $formAction = $this->urlGen->toPage($slug);
+
+        $this->ctx->set('view_site', false);
+        $this->ctx->set('view_cached', false);
+        $siteParam   = self::queryStr($this->request, 'site');
+        $cachedParam = self::queryStr($this->request, 'cached');
+        if ($siteParam !== '') {
+            $this->siteView($slug, $siteParam);
+        } elseif ($cachedParam !== '') {
+            $this->cachedView($slug, $cachedParam);
+        }
         // Carried on every tab / pager / form link so the vertical, order and
         // page size survive navigation.
         $state = ['type' => $type, 'order' => $order, 'per_page' => $perPage];
@@ -116,6 +130,7 @@ final class WebSearchController extends AbstractController
                         'href'    => $r['href'],
                         'host'    => $r['host'],
                         'snippet' => $r['snippet'],
+                        'links'   => self::resultLinks($this->urlGen, $this->t, $slug, $r['url'], $r['host']),
                     ];
                 }
                 $last = max(1, intdiv($total + $pageSize - 1, $pageSize));
@@ -161,6 +176,123 @@ final class WebSearchController extends AbstractController
         $this->setLabels();
 
         return $this->ok();
+    }
+
+    /**
+     * The "Cached" and "Site" links under a result. Static, so the Search
+     * page's Web tab builds the same ones.
+     *
+     * @return list<array{label:string,url:string}>
+     */
+    public static function resultLinks(UrlGenerator $urlGen, Translator $t, string $slug, string $url, string $host): array
+    {
+        $links = [];
+        if ($url !== '' && $url !== '#') {
+            $links[] = ['label' => $t->t('websearch.link.cached'), 'url' => $urlGen->toPage($slug, ['cached' => $url])];
+        }
+        $host = WebSearchClient::host($host);
+        if ($host !== '') {
+            $links[] = ['label' => $t->t('websearch.link.site'), 'url' => $urlGen->toPage($slug, ['site' => $host])];
+        }
+        return $links;
+    }
+
+    private function siteView(string $slug, string $host): void
+    {
+        $r = $this->client->site($host);
+        $this->ctx->set('view_site', true);
+        $this->ctx->set('site_unavailable', !$r['ok']);
+        $this->ctx->set('site_found', $r['ok'] && $r['found']);
+        $this->ctx->set('site_missing', $r['ok'] && !$r['found']);
+        $this->ctx->set('site_host', $r['host'] !== '' ? $r['host'] : $host);
+        $this->ctx->set('site_pages', $r['pages']);
+        $this->ctx->set('site_first', self::date($r['first_fetched']));
+        $this->ctx->set('site_last', self::date($r['last_fetched']));
+        $this->ctx->set('site_authority', $r['authority'] !== null ? number_format($r['authority'] * 100, 1) . ' / 100' : '—');
+        $this->ctx->set('site_languages', implode(', ', array_map(
+            static fn(array $l): string => $l['lang'] . ' (' . $l['count'] . ')', $r['languages'])) ?: '—');
+        $this->ctx->set('site_search_url', $this->urlGen->toPage($slug, ['q' => 'site:' . $r['host']]));
+        $pages = [];
+        foreach ($r['top_pages'] as $p) {
+            $pages[] = [
+                'title'      => $p['title'] !== '' ? $p['title'] : $p['url'],
+                'url'        => $p['url'],
+                'href'       => $p['href'],
+                'date'       => self::date($p['fetched_at']),
+                'cached_url' => $this->urlGen->toPage($slug, ['cached' => $p['url']]),
+            ];
+        }
+        $this->ctx->set('site_top_pages', $pages);
+        $this->ctx->set('site_inbound', $r['inbound_links']);
+        $this->ctx->set('site_linked_from', $this->hostRows($slug, $r['linked_from']));
+        $this->ctx->set('site_outbound', $r['outbound_links']);
+        $this->ctx->set('site_links_to', $this->hostRows($slug, $r['links_to']));
+        $this->ctx->set('site_partial', $r['partial']);
+    }
+
+    /**
+     * @param list<array{host:string, count:int}> $rows
+     * @return list<array{host:string, count:int, url:string}>
+     */
+    private function hostRows(string $slug, array $rows): array
+    {
+        $out = [];
+        foreach ($rows as $h) {
+            $out[] = ['host' => $h['host'], 'count' => $h['count'], 'url' => $this->urlGen->toPage($slug, ['site' => $h['host']])];
+        }
+        return $out;
+    }
+
+    private function cachedView(string $slug, string $url): void
+    {
+        $c = $this->client->cached($url);
+        $this->ctx->set('view_cached', true);
+        $this->ctx->set('cached_unavailable', !$c['ok']);
+        $this->ctx->set('cached_found', $c['ok'] && $c['found']);
+        $this->ctx->set('cached_missing', $c['ok'] && !$c['found']);
+        $this->ctx->set('cached_url', $c['url'] !== '' ? $c['url'] : $url);
+        $this->ctx->set('cached_href', $c['href']);
+        $this->ctx->set('cached_title', $c['title'] !== '' ? $c['title'] : $c['url']);
+        $this->ctx->set('cached_note', $this->t->t('websearch.cached.note', ['date' => self::date($c['fetched_at'])]));
+        $this->ctx->set('cached_paragraphs', array_map(static fn(string $p): array => ['text' => $p], self::paragraphs($c['text'])));
+        $this->ctx->set('cached_truncated', $c['truncated']);
+        $host = (string) parse_url($c['url'], PHP_URL_HOST);
+        $this->ctx->set('cached_site_url', WebSearchClient::host($host) !== ''
+            ? $this->urlGen->toPage($slug, ['site' => WebSearchClient::host($host)]) : '');
+    }
+
+    /**
+     * The stored text, which the crawler keeps on one line, cut into
+     * paragraphs of about 600 characters at sentence ends, so it can be read.
+     *
+     * @return list<string>
+     */
+    private static function paragraphs(string $text): array
+    {
+        $out = [];
+        foreach (preg_split('/\n\s*\n/u', $text) ?: [] as $block) {
+            $block = trim((string) preg_replace('/\s+/u', ' ', $block));
+            while (mb_strlen($block) > 900) {
+                $cut = mb_strpos($block, '. ', 600);
+                if ($cut === false || $cut > 1500) {
+                    $cut = mb_strpos($block, ' ', 800);
+                }
+                if ($cut === false) {
+                    break;
+                }
+                $out[] = mb_substr($block, 0, $cut + 1);
+                $block = trim(mb_substr($block, $cut + 1));
+            }
+            if ($block !== '') {
+                $out[] = $block;
+            }
+        }
+        return $out;
+    }
+
+    private static function date(int $ts): string
+    {
+        return $ts > 0 ? gmdate('Y-m-d H:i', $ts) . ' UTC' : '—';
     }
 
     /**
@@ -214,6 +346,24 @@ final class WebSearchController extends AbstractController
             'lbl_next'        => 'websearch.next',
             'lbl_per_page'    => 'websearch.per_page',
             'lbl_order'       => 'websearch.order_label',
+            'lbl_site_heading'   => 'websearch.site.heading',
+            'lbl_site_pages'     => 'websearch.site.pages',
+            'lbl_site_first'     => 'websearch.site.first',
+            'lbl_site_last'      => 'websearch.site.last',
+            'lbl_site_authority' => 'websearch.site.authority',
+            'lbl_site_languages' => 'websearch.site.languages',
+            'lbl_site_top'       => 'websearch.site.top',
+            'lbl_site_inbound'   => 'websearch.site.inbound',
+            'lbl_site_outbound'  => 'websearch.site.outbound',
+            'lbl_site_partial'   => 'websearch.site.partial',
+            'lbl_site_missing'   => 'websearch.site.missing',
+            'lbl_site_search'    => 'websearch.site.search',
+            'lbl_cached_heading' => 'websearch.cached.heading',
+            'lbl_cached_original'=> 'websearch.cached.original',
+            'lbl_cached_missing' => 'websearch.cached.missing',
+            'lbl_cached_truncated' => 'websearch.cached.truncated',
+            'lbl_link_cached'    => 'websearch.link.cached',
+            'lbl_link_site'      => 'websearch.link.site',
         ] as $ctxKey => $tKey) {
             $this->ctx->set($ctxKey, $this->t->t($tKey), ContextScope::SHARED);
         }

@@ -32,6 +32,24 @@
     .search-result .search-meta{font-size:12px;color:var(--ws-url);}
     .search-pager{margin:10px 0;display:flex;gap:14px;}
     #web_search .search-pager a{border:1px solid var(--ws-accent);color:var(--ws-accent);padding:2px 10px;}
+    #web_search .search-links{display:flex;flex-wrap:wrap;gap:4px 6px;margin:3px 0;}
+    #web_search .search-links a{border:1px solid var(--ws-accent);color:var(--ws-accent);padding:0 6px;font-size:12px;}
+    #web_search .ws-tools{margin:4px 0 8px;}
+    #web_search .ws-tools a{font-size:14px;padding:1px 10px;}
+    #web_search .ws-site,#web_search .ws-cached{border:1px solid var(--ws-border);padding:8px 12px;margin:10px 0;}
+    #web_search .ws-site h2,#web_search .ws-cached h2{margin:2px 0 6px;font-size:1.2em;}
+    #web_search table.ws-facts{border-collapse:collapse;width:auto;table-layout:auto;}
+    #web_search .ws-facts th{text-align:left;font-weight:normal;font-style:italic;padding:1px 14px 1px 0;border:none;}
+    #web_search .ws-facts td{padding:1px 0;border:none;}
+    #web_search .ws-cols{display:flex;flex-wrap:wrap;gap:8px 30px;}
+    #web_search .ws-cols section{flex:1 1 16em;min-width:0;}
+    #web_search .ws-site h3{font-size:1em;margin:10px 0 4px;}
+    #web_search .ws-site ol,#web_search .ws-site ul{margin:0;padding-left:22px;}
+    #web_search .ws-site li{margin:2px 0;overflow-wrap:anywhere;}
+    #web_search .ws-site li a.ws-page{color:var(--ws-accent);}
+    #web_search .ws-dim{color:var(--ws-url);font-size:12px;}
+    #web_search .ws-cached .ws-note{font-style:italic;font-size:12px;}
+    #web_search .ws-cached .ws-text{max-width:46em;line-height:1.5;overflow-wrap:anywhere;}
     </style>
 
     <div class="search-header"><h1>{{lbl_heading}}</h1></div>
@@ -59,6 +77,48 @@
         </p>
     </form>
 
+    {{#view_site}}
+    <section class="ws-site">
+        <h2>{{lbl_site_heading}} {{site_host}}</h2>
+        {{#site_unavailable}}<p class="search-unavailable">{{lbl_unavailable}}</p>{{/site_unavailable}}
+        {{#site_missing}}<p class="search-empty">{{lbl_site_missing}}</p>{{/site_missing}}
+        {{#site_found}}
+        <table class="ws-facts">
+            <tr><th>{{lbl_site_pages}}</th><td>{{site_pages}}</td></tr>
+            <tr><th>{{lbl_site_first}}</th><td>{{site_first}}</td></tr>
+            <tr><th>{{lbl_site_last}}</th><td>{{site_last}}</td></tr>
+            <tr><th>{{lbl_site_authority}}</th><td>{{site_authority}}</td></tr>
+            <tr><th>{{lbl_site_languages}}</th><td>{{site_languages}}</td></tr>
+        </table>
+        <p><a href="{{site_search_url}}">{{lbl_site_search}}</a></p>
+        <h3>{{lbl_site_top}}</h3>
+        <ol>{{#site_top_pages}}<li><a class="ws-page" href="{{href}}" rel="noopener noreferrer nofollow">{{title}}</a> <span class="ws-dim">{{date}}</span> <a href="{{cached_url}}">[{{lbl_link_cached}}]</a></li>{{/site_top_pages}}</ol>
+        <div class="ws-cols">
+            <section><h3>{{lbl_site_inbound}} ({{site_inbound}})</h3>
+                <ul>{{#site_linked_from}}<li><a href="{{url}}">{{host}}</a> <span class="ws-dim">{{count}}</span></li>{{/site_linked_from}}</ul></section>
+            <section><h3>{{lbl_site_outbound}} ({{site_outbound}})</h3>
+                <ul>{{#site_links_to}}<li><a href="{{url}}">{{host}}</a> <span class="ws-dim">{{count}}</span></li>{{/site_links_to}}</ul></section>
+        </div>
+        {{#site_partial}}<p class="ws-dim">{{lbl_site_partial}}</p>{{/site_partial}}
+        {{/site_found}}
+    </section>
+    {{/view_site}}
+
+    {{#view_cached}}
+    <section class="ws-cached">
+        <h2>{{lbl_cached_heading}}</h2>
+        {{#cached_unavailable}}<p class="search-unavailable">{{lbl_unavailable}}</p>{{/cached_unavailable}}
+        {{#cached_missing}}<p class="search-empty">{{lbl_cached_missing}}</p>{{/cached_missing}}
+        {{#cached_found}}
+        <p><strong>{{cached_title}}</strong><br><cite class="search-url">{{cached_url}}</cite></p>
+        <p class="ws-note">{{cached_note}}</p>
+        <p class="search-links"><a href="{{cached_href}}" rel="noopener noreferrer nofollow">{{lbl_cached_original}}</a>{{#cached_site_url}}<a href="{{cached_site_url}}">{{lbl_link_site}}</a>{{/cached_site_url}}</p>
+        <div class="ws-text">{{#cached_paragraphs}}<p>{{text}}</p>{{/cached_paragraphs}}</div>
+        {{#cached_truncated}}<p class="ws-note">{{lbl_cached_truncated}}</p>{{/cached_truncated}}
+        {{/cached_found}}
+    </section>
+    {{/view_cached}}
+
     {{#searched}}
         {{#backend_unavailable}}
             <p class="search-unavailable">{{lbl_unavailable}}</p>
@@ -72,6 +132,7 @@
                 <div class="search-title"><a href="{{href}}" rel="noopener noreferrer nofollow" target="_blank">{{title}}</a></div>
                 <span class="search-snippet">{{snippet}}</span>
                 <span class="search-meta">{{host}}</span>
+                <div class="search-links">{{#links}}<a href="{{url}}" rel="nofollow">{{label}}</a>{{/links}}</div>
             </div>
             {{/web_results}}
             {{#has_results}}

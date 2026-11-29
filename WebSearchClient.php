@@ -68,6 +68,157 @@ final class WebSearchClient
     }
 
     /**
+     * What the engine knows about one host: its pages, freshness, languages,
+     * best pages, and the hosts linking to it and linked from it.
+     *
+     * @return array{ok:bool, found:bool, host:string, pages:int, first_fetched:int, last_fetched:int,
+     *               authority:float|null, languages:list<array{lang:string,count:int}>,
+     *               top_pages:list<array{title:string,url:string,href:string,fetched_at:int}>,
+     *               inbound_links:int, linked_from:list<array{host:string,count:int}>,
+     *               outbound_links:int, links_to:list<array{host:string,count:int}>, partial:bool}
+     */
+    public function site(string $host): array
+    {
+        $host = self::host($host);
+        $empty = ['ok' => true, 'found' => false, 'host' => $host, 'pages' => 0, 'first_fetched' => 0, 'last_fetched' => 0,
+                  'authority' => null, 'languages' => [], 'top_pages' => [], 'inbound_links' => 0, 'linked_from' => [],
+                  'outbound_links' => 0, 'links_to' => [], 'partial' => false];
+        if ($host === '') {
+            return $empty;
+        }
+        [$status, $d] = $this->getJson('/api/site?host=' . rawurlencode($host));
+        if ($d === null) {
+            return ['ok' => $status === 404] + $empty;
+        }
+        $pages = [];
+        foreach (is_array($d['top_pages'] ?? null) ? $d['top_pages'] : [] as $p) {
+            if (!is_array($p)) {
+                continue;
+            }
+            $url = self::cleanText(self::s($p['url'] ?? null));
+            if (self::safeHref($url) === '#') {
+                continue;
+            }
+            $pages[] = ['title' => self::cleanText(self::s($p['title'] ?? null)), 'url' => $url,
+                        'href' => $url, 'fetched_at' => max(0, self::i($p['fetched_at'] ?? null))];
+        }
+        $authority = $d['authority'] ?? null;
+        return [
+            'ok'             => true,
+            'found'          => true,
+            'host'           => self::host(self::s($d['host'] ?? null)) ?: $host,
+            'pages'          => max(0, self::i($d['pages'] ?? null)),
+            'first_fetched'  => max(0, self::i($d['first_fetched'] ?? null)),
+            'last_fetched'   => max(0, self::i($d['last_fetched'] ?? null)),
+            'authority'      => is_int($authority) || is_float($authority) ? max(0.0, min(1.0, (float) $authority)) : null,
+            'languages'      => self::langCounts($d['languages'] ?? null),
+            'top_pages'      => $pages,
+            'inbound_links'  => max(0, self::i($d['inbound_links'] ?? null)),
+            'linked_from'    => self::hostCounts($d['linked_from'] ?? null),
+            'outbound_links' => max(0, self::i($d['outbound_links'] ?? null)),
+            'links_to'       => self::hostCounts($d['links_to'] ?? null),
+            'partial'        => (bool) ($d['partial'] ?? false),
+        ];
+    }
+
+    /**
+     * A page's text as the crawler stored it. The text keeps its line breaks
+     * but no markup.
+     *
+     * @return array{ok:bool, found:bool, url:string, href:string, title:string, description:string,
+     *               text:string, truncated:bool, fetched_at:int, lang:string}
+     */
+    public function cached(string $url): array
+    {
+        $url = trim($url);
+        $empty = ['ok' => true, 'found' => false, 'url' => '', 'href' => '#', 'title' => '', 'description' => '',
+                  'text' => '', 'truncated' => false, 'fetched_at' => 0, 'lang' => ''];
+        if (self::safeHref($url) === '#' || strlen($url) > 2048) {
+            return $empty;
+        }
+        [$status, $d] = $this->getJson('/api/cached?url=' . rawurlencode($url));
+        if ($d === null) {
+            return ['ok' => $status === 404] + $empty;
+        }
+        $got = self::cleanText(self::s($d['url'] ?? null));
+        $text = html_entity_decode(strip_tags(self::s($d['text'] ?? null)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = (string) preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', '', strip_tags($text));
+        return [
+            'ok'          => true,
+            'found'       => true,
+            'url'         => $got,
+            'href'        => self::safeHref($got),
+            'title'       => self::cleanText(self::s($d['title'] ?? null)),
+            'description' => self::cleanText(self::s($d['description'] ?? null)),
+            'text'        => trim($text),
+            'truncated'   => (bool) ($d['truncated'] ?? false),
+            'fetched_at'  => max(0, self::i($d['fetched_at'] ?? null)),
+            'lang'        => self::cleanText(self::s($d['lang'] ?? null)),
+        ];
+    }
+
+    /**
+     * GET a path of the engine's API: the status and the decoded object, or
+     * [status, null] when there is no JSON object (0 when unreachable).
+     *
+     * @return array{0:int, 1:array<mixed>|null}
+     */
+    private function getJson(string $pathAndQuery): array
+    {
+        $context = stream_context_create(['http' => [
+            'method'          => 'GET',
+            'timeout'         => $this->config->timeoutSeconds(),
+            'ignore_errors'   => true,
+            'follow_location' => 0,
+            'max_redirects'   => 0,
+            'header'          => "Accept: application/json\r\nConnection: close\r\n",
+        ]]);
+        // '@': a refused connection would otherwise be a warning, promoted to a 500.
+        $raw = @file_get_contents($this->config->baseUrl() . $pathAndQuery, false, $context, 0, 4 * 1024 * 1024);
+        $lines = http_get_last_response_headers();
+        $first = is_array($lines) ? ($lines[0] ?? '') : '';
+        $status = preg_match('#^HTTP/\S+\s+(\d{3})#', $first, $m) === 1 ? (int) $m[1] : 0;
+        if (!is_string($raw) || $status !== 200) {
+            return [$status, null];
+        }
+        $d = json_decode($raw, true);
+        return [$status, is_array($d) ? $d : null];
+    }
+
+    /** @return list<array{host:string, count:int}> */
+    private static function hostCounts(mixed $rows): array
+    {
+        $out = [];
+        foreach (is_array($rows) ? $rows : [] as $r) {
+            $host = is_array($r) ? self::host(self::s($r['host'] ?? null)) : '';
+            if ($host !== '' && is_array($r)) {
+                $out[] = ['host' => $host, 'count' => max(0, self::i($r['count'] ?? null))];
+            }
+        }
+        return $out;
+    }
+
+    /** @return list<array{lang:string, count:int}> */
+    private static function langCounts(mixed $rows): array
+    {
+        $out = [];
+        foreach (is_array($rows) ? $rows : [] as $r) {
+            $lang = is_array($r) ? self::cleanText(self::s($r['lang'] ?? null)) : '';
+            if ($lang !== '' && is_array($r)) {
+                $out[] = ['lang' => $lang, 'count' => max(0, self::i($r['count'] ?? null))];
+            }
+        }
+        return $out;
+    }
+
+    /** A host name as the engine stores it, or '' for anything else. */
+    public static function host(string $h): string
+    {
+        $h = strtolower(trim($h));
+        return preg_match('/^[a-z0-9]([a-z0-9-]{0,62}\.)*[a-z0-9-]{1,63}$|^\[[0-9a-f:.]+\]$/', $h) === 1 && strlen($h) <= 253 ? $h : '';
+    }
+
+    /**
      * Perform the GET. Returns the raw body, or null on any transport error /
      * timeout. `@` suppression is deliberate: a connection-refused warning is
      * in AstrX's error mask and would be promoted to a 500 otherwise.
