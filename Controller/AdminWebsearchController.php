@@ -101,6 +101,7 @@ final class AdminWebsearchController extends AbstractController
         $this->ctx->set('edit_lens_description', $editing['description']);
         $this->ctx->set('edit_lens_rules', $editing['rules']);
         $this->ctx->set('is_editing_lens', $editing['id'] > 0);
+        $this->exchangeView();
         foreach ([
             'lbl_heading'        => 'admin.websearch.heading',
             'lbl_intro'          => 'admin.websearch.intro',
@@ -124,10 +125,41 @@ final class AdminWebsearchController extends AbstractController
             'lbl_lens_new'       => 'websearch.lens.new',
             'lbl_lens_edit'      => 'websearch.lens.edit',
             'lbl_lens_delete'    => 'websearch.lens.delete',
+            'lbl_exchange'       => 'admin.websearch.exchange',
+            'lbl_exchange_intro' => 'admin.websearch.exchange_intro',
+            'lbl_exchange_key'   => 'admin.websearch.exchange_key',
+            'lbl_exchange_off'   => 'admin.websearch.exchange_off',
+            'lbl_exchange_down'  => 'admin.websearch.exchange_down',
+            'lbl_peers'          => 'admin.websearch.peers',
+            'lbl_peers_none'     => 'admin.websearch.peers_none',
+            'lbl_peer_name'      => 'admin.websearch.peer_name',
+            'lbl_peer_key'       => 'admin.websearch.peer_key',
+            'lbl_peer_docs'      => 'admin.websearch.peer_docs',
+            'lbl_peer_last_ok'   => 'admin.websearch.peer_last_ok',
+            'lbl_peer_error'     => 'admin.websearch.peer_error',
+            'lbl_peers_how'      => 'admin.websearch.peers_how',
         ] as $ctxKey => $tKey) {
             $this->ctx->set($ctxKey, $this->t->t($tKey));
         }
         return $this->ok();
+    }
+
+    /** Index exchange: the key to give peers, and what each peer sent. */
+    private function exchangeView(): void
+    {
+        $x = $this->client->exchange();
+        $when = static fn (int $t): string => $t > 0 ? gmdate('Y-m-d H:i', $t) . ' UTC' : '—';
+        $peers = [];
+        foreach ($x['peers'] as $p) {
+            $peers[] = ['name' => $p['name'], 'key' => $p['key'], 'key_short' => substr($p['key'], 0, 16) . '…',
+                        'url' => $p['url'], 'docs' => $p['docs'], 'last_ok' => $when($p['last_ok']),
+                        'error' => $p['last_error'], 'has_error' => $p['last_error'] !== ''];
+        }
+        $this->ctx->set('exchange_down', !$x['ok']);
+        $this->ctx->set('exchange_key', $x['key']);
+        $this->ctx->set('exchange_publishing', $x['ok'] && $x['publishing'] && $x['key'] !== '');
+        $this->ctx->set('exchange_peers', $peers);
+        $this->ctx->set('has_exchange_peers', $peers !== []);
     }
 
     /**

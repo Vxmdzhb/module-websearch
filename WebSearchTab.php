@@ -59,6 +59,7 @@ final class WebSearchTab implements SearchTab
                 url:        $r['href'],
                 displayUrl: $r['url'],
                 snippet:    $r['snippet'],
+                meta:       $r['peer'] !== '' ? [$this->t->t('websearch.from_peer', ['peer' => $r['peer']])] : [],
                 links:      WebSearchController::resultLinks($this->urlGen, $this->t, $slug, $r['url'], $r['host'], $member, $r['title']),
             );
         }

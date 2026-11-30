@@ -40,7 +40,7 @@ final class WebSearchClient
      *   total: int,
      *   page: int,
      *   page_size: int,
-     *   results: list<array{title:string,url:string,href:string,host:string,snippet:string}>
+     *   results: list<array{title:string,url:string,href:string,host:string,snippet:string,peer:string}>
      * }
      */
     public function search(string $query, int $page, string $type = '', string $sort = '', int $perPage = 0, string $operators = ''): array
@@ -248,6 +248,44 @@ final class WebSearchClient
     }
 
     /**
+     * Index exchange: this install's public key (when it publishes its index
+     * to trusted installs) and what it pulled from each peer.
+     *
+     * @return array{ok:bool, publishing:bool, key:string, pulling:bool,
+     *   peers:list<array{name:string, key:string, url:string, docs:int, last_try:int, last_ok:int, last_error:string}>}
+     */
+    public function exchange(): array
+    {
+        [, $d] = $this->getJson('/api/exchange/status');
+        if ($d === null) {
+            return ['ok' => false, 'publishing' => false, 'key' => '', 'pulling' => false, 'peers' => []];
+        }
+        $hex = static fn (mixed $v): string => is_string($v) && preg_match('/^[0-9a-f]{64}$/', $v) === 1 ? $v : '';
+        $peers = [];
+        foreach (is_array($d['peers'] ?? null) ? $d['peers'] : [] as $p) {
+            if (!is_array($p) || $hex($p['key'] ?? null) === '') {
+                continue;
+            }
+            $peers[] = [
+                'name'       => mb_substr(self::cleanText(self::s($p['name'] ?? null)), 0, 60),
+                'key'        => $hex($p['key'] ?? null),
+                'url'        => mb_substr(self::cleanText(self::s($p['url'] ?? null)), 0, 300),
+                'docs'       => max(0, self::i($p['docs'] ?? null)),
+                'last_try'   => max(0, self::i($p['last_try'] ?? null)),
+                'last_ok'    => max(0, self::i($p['last_ok'] ?? null)),
+                'last_error' => mb_substr(self::cleanText(self::s($p['last_error'] ?? null)), 0, 300),
+            ];
+        }
+        return [
+            'ok'         => true,
+            'publishing' => ($d['publishing'] ?? false) === true,
+            'key'        => $hex($d['key'] ?? null),
+            'pulling'    => ($d['pulling'] ?? false) === true,
+            'peers'      => $peers,
+        ];
+    }
+
+    /**
      * GET a path of the engine's API: the status and the decoded object, or
      * [status, null] when there is no JSON object (0 when unreachable).
      *
@@ -347,7 +385,7 @@ final class WebSearchClient
     /**
      * Project the untrusted JSON `results` array onto the sanitised view model.
      *
-     * @return list<array{title:string,url:string,href:string,host:string,snippet:string}>
+     * @return list<array{title:string,url:string,href:string,host:string,snippet:string,peer:string}>
      */
     private function mapResults(mixed $rows): array
     {
@@ -368,13 +406,16 @@ final class WebSearchClient
                 'host'    => self::cleanText(self::s($row['host'] ?? null)),
                 // Clear-web API field is `snippet_html` and carries <mark> markup.
                 'snippet' => self::cleanText(self::s($row['snippet_html'] ?? null)),
+                // The install this result came from, when a trusted peer
+                // crawled it rather than this one.
+                'peer'    => mb_substr(self::cleanText(self::s($row['peer'] ?? null)), 0, 60),
             ];
         }
         return $out;
     }
 
     /**
-     * @return array{ok:bool,total:int,page:int,page_size:int,results:list<array{title:string,url:string,href:string,host:string,snippet:string}>}
+     * @return array{ok:bool,total:int,page:int,page_size:int,results:list<array{title:string,url:string,href:string,host:string,snippet:string,peer:string}>}
      */
     private function unavailable(int $page): array
     {

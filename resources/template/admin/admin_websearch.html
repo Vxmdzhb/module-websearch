@@ -78,4 +78,27 @@
     <p><input type="submit" value="{{lbl_lens_save}}" class="input"></p>
   </fieldset>
 </form>
+
+<h3 id="exchange">{{lbl_exchange}}</h3>
+<p>{{lbl_exchange_intro}}</p>
+{{#exchange_down}}<p><em>{{lbl_exchange_down}}</em></p>{{/exchange_down}}
+{{^exchange_down}}
+{{#exchange_publishing}}<p>{{lbl_exchange_key}}<br><code class="break-all">{{exchange_key}}</code></p>{{/exchange_publishing}}
+{{^exchange_publishing}}<p><em>{{lbl_exchange_off}}</em></p>{{/exchange_publishing}}
+<h4>{{lbl_peers}}</h4>
+{{^has_exchange_peers}}<p><em>{{lbl_peers_none}}</em></p>{{/has_exchange_peers}}
+{{#has_exchange_peers}}
+<div class="table-scroll" tabindex="0" role="region" aria-label="{{lbl_peers}}">
+<table class="table">
+  <thead><tr><th class="tl">{{lbl_peer_name}}</th><th class="tl">{{lbl_peer_key}}</th><th class="tl">{{lbl_peer_docs}}</th><th class="tl">{{lbl_peer_last_ok}}</th><th class="tl">{{lbl_peer_error}}</th></tr></thead>
+  <tbody>
+  {{#exchange_peers}}
+  <tr><td>{{name}}<br><small class="break-all">{{url}}</small></td><td><code title="{{key}}">{{key_short}}</code></td><td>{{docs}}</td><td>{{last_ok}}</td><td>{{#has_error}}<small>{{error}}</small>{{/has_error}}</td></tr>
+  {{/exchange_peers}}
+  </tbody>
+</table>
+</div>
+{{/has_exchange_peers}}
+<p><small>{{lbl_peers_how}}</small></p>
+{{/exchange_down}}
 {{/admin_forbidden}}
