@@ -150,7 +150,7 @@ final class WebSearchController extends AbstractController
                         'snippet' => $r['snippet'],
                         'peer'    => $r['peer'] !== '' ? $this->t->t('websearch.from_peer', ['peer' => $r['peer']]) : '',
                         'links'   => self::resultLinks($this->urlGen, $this->t, $slug, $r['url'], $r['host'], $loggedIn,
-                            $r['title'], $this->urlGen->toPage($slug, ['q' => $q] + $state + ($page > 1 ? ['page' => $page] : []))),
+                            $r['title'], $this->urlGen->toPage($slug, ['q' => $q] + $state + ($page > 1 ? ['pn' => $page] : []))),
                     ];
                 }
                 $last = max(1, intdiv($total + $pageSize - 1, $pageSize));
