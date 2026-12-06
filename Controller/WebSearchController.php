@@ -56,7 +56,10 @@ final class WebSearchController extends AbstractController
     }
 
     /** Vertical tabs offered on the page; the first is the default. */
-    private const array VERTICALS = ['web', 'news', 'files'];
+    private const array VERTICALS = ['web', 'news', 'images', 'files'];
+
+    /** Pictures on a page of the Images vertical. */
+    private const int IMAGES_PER_PAGE = 30;
 
     /** Order-by choices (mapped to the engine's relevance|fresh sort). */
     private const array ORDERS = ['relevance', 'newest'];
@@ -138,13 +141,38 @@ final class WebSearchController extends AbstractController
         $searched    = $q !== '';
         $unavailable = false;
         $results     = [];
+        $images      = [];
         $total       = 0;
         $hasPrev     = false;
         $hasNext     = false;
         $prevUrl     = '';
         $nextUrl     = '';
 
-        if ($searched) {
+        if ($searched && $type === 'images') {
+            // Pictures the crawler saw, matched on their alt text, title and the
+            // words around them. They load from their own sites: the page's
+            // Content-Security-Policy lets this one page show them.
+            $resp = $this->client->images($q, $page, self::IMAGES_PER_PAGE);
+            if ($resp['ok']) {
+                foreach ($resp['results'] as $im) {
+                    $images[] = $im + ['site_url' => $im['host'] !== '' ? $this->urlGen->toPage($slug, ['site' => $im['host']]) : ''];
+                }
+                if ($images !== []) {
+                    $this->request->attributes()->set('csp_remote_images', true);
+                }
+                $total = ($page - 1) * self::IMAGES_PER_PAGE + count($images);
+                if ($page > 1) {
+                    $hasPrev = true;
+                    $prevUrl = $this->urlGen->toPage($slug, ['q' => $q, 'pn' => $page - 1] + $state);
+                }
+                if ($resp['has_more']) {
+                    $hasNext = true;
+                    $nextUrl = $this->urlGen->toPage($slug, ['q' => $q, 'pn' => $page + 1] + $state);
+                }
+            } else {
+                $unavailable = true;
+            }
+        } elseif ($searched) {
             $resp = $this->client->search($q, $page, $engineType, $engineSort, $perPage, $this->personal->operators($lens));
             if ($resp['ok']) {
                 $total    = $resp['total'];
@@ -179,7 +207,7 @@ final class WebSearchController extends AbstractController
         }
         // Nothing found: an empty index (no crawler has run yet) is said so,
         // instead of an ordinary "no results" that hides it. Staff get why.
-        $indexEmpty = $searched && !$unavailable && $results === [] && $this->client->docCount() === 0;
+        $indexEmpty = $searched && !$unavailable && $results === [] && $images === [] && $this->client->docCount() === 0;
         $isStaff    = $this->gate->can(AdminPermission::ACCESS);
         $this->ctx->set('index_empty', $indexEmpty);
         $this->ctx->set('lbl_index_empty', $this->t->t('websearch.index_empty'));
@@ -195,8 +223,12 @@ final class WebSearchController extends AbstractController
         $this->ctx->setShared('searched',            $searched);
         $this->ctx->setShared('backend_unavailable', $unavailable);
         $this->ctx->setShared('web_results',         $results);
-        $this->ctx->setShared('has_results',         $results !== []);
-        $this->ctx->setShared('result_count',        $this->t->t('websearch.result_count', ['count' => $total]));
+        $this->ctx->setShared('image_results',       $images);
+        $this->ctx->setShared('has_results',         $results !== [] || $images !== []);
+        $this->ctx->setShared('result_count',        $type === 'images'
+            ? $this->t->t('websearch.images.count', ['from' => ($page - 1) * self::IMAGES_PER_PAGE + 1, 'to' => $total])
+            : $this->t->t('websearch.result_count', ['count' => $total]));
+        $this->ctx->set('is_images', $type === 'images');
         $this->ctx->setShared('page_num',            $page);
 
         // Controls: current values (hidden fields keep them on query submit),
@@ -213,6 +245,9 @@ final class WebSearchController extends AbstractController
         $this->ctx->set('next_url', $nextUrl);
 
         $this->setLabels();
+        if ($type === 'images') {
+            $this->ctx->set('lbl_no_results', $this->t->t('websearch.images.none'));
+        }
 
         return $this->ok();
     }
@@ -353,7 +388,7 @@ final class WebSearchController extends AbstractController
     }
 
     /**
-     * Vertical tabs (Web / News / Files). Each link preserves the query, order
+     * Vertical tabs (Web / News / Images / Files). Each link preserves the query, order
      * and page size; the engine treats an absent/"web" type as the default.
      *
      * @return list<array{key:string,label:string,url:string,active:bool}>
@@ -398,6 +433,7 @@ final class WebSearchController extends AbstractController
             'lbl_query'       => 'websearch.query_label',
             'lbl_submit'      => 'websearch.submit',
             'lbl_no_results'  => 'websearch.no_results',
+            'lbl_images_note' => 'websearch.images.note',
             'lbl_unavailable' => 'websearch.unavailable',
             'lbl_prev'        => 'websearch.prev',
             'lbl_next'        => 'websearch.next',

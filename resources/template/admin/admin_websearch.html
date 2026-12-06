@@ -5,6 +5,21 @@
 <h2>{{lbl_heading}}</h2>
 <p>{{lbl_intro}}</p>
 
+<h3>{{lbl_crawler}}</h3>
+{{#crawler_lines}}<p>{{#crawler_problem}}<strong>{{text}}</strong>{{/crawler_problem}}{{^crawler_problem}}{{text}}{{/crawler_problem}}</p>{{/crawler_lines}}
+{{#has_crawler_hosts}}
+<details>
+  <summary>{{lbl_crawler_hosts}}</summary>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="{{lbl_crawler_hosts}}">
+  <table class="table">
+    <thead><tr><th class="tl">{{lbl_crawler_host}}</th><th>{{lbl_crawler_errors}}</th><th>{{lbl_crawler_robots}}</th><th class="tl">{{lbl_crawler_example}}</th></tr></thead>
+    <tbody>{{#crawler_hosts}}<tr><td>{{host}}</td><td>{{errors}}</td><td>{{robots}}</td><td><code class="break-all">{{example_url}}</code><br>{{example}}</td></tr>{{/crawler_hosts}}</tbody>
+  </table>
+  </div>
+</details>
+{{/has_crawler_hosts}}
+<p><small>{{crawler_how}}</small></p>
+
 <h3>{{lbl_pending}}</h3>
 {{^has_pending}}<p><em>{{lbl_pending_none}}</em></p>{{/has_pending}}
 {{#has_pending}}
@@ -35,12 +50,14 @@
 {{/has_pending}}
 
 {{#has_reviewed}}
-<details>
+<details open>
   <summary>{{lbl_reviewed}}</summary>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="{{lbl_reviewed}}">
   <table class="table">
-    <thead><tr><th class="tl">{{lbl_url}}</th><th class="tl">{{lbl_status}}</th><th class="tl">{{lbl_by}}</th><th class="tl">{{lbl_when}}</th></tr></thead>
-    <tbody>{{#reviewed}}<tr><td><code class="break-all">{{url}}</code></td><td>{{status_label}}</td><td>{{user}}</td><td>{{reviewed_at}}</td></tr>{{/reviewed}}</tbody>
+    <thead><tr><th class="tl">{{lbl_url}}</th><th class="tl">{{lbl_status}}</th><th class="tl">{{lbl_in_index}}</th><th class="tl">{{lbl_by}}</th><th class="tl">{{lbl_when}}</th></tr></thead>
+    <tbody>{{#reviewed}}<tr><td><code class="break-all">{{url}}</code></td><td>{{status_label}}</td><td>{{index_state}}</td><td>{{user}}</td><td>{{reviewed_at}}</td></tr>{{/reviewed}}</tbody>
   </table>
+  </div>
 </details>
 {{/has_reviewed}}
 

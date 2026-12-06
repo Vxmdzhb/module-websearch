@@ -415,6 +415,103 @@ final class WebSearchClient
     }
 
     /**
+     * Images the crawler saw on its pages whose alt text, title or nearby text
+     * hold the query (the engine's /api/images): the picture's address, its
+     * caption, and the page it is on. Only http(s) pictures and pages; the same
+     * picture on several pages is one result.
+     *
+     * @return array{ok:bool, page:int, has_more:bool,
+     *               results:list<array{src:string, caption:string, page_url:string, page_href:string, host:string}>}
+     */
+    public function images(string $query, int $page, int $limit = 30): array
+    {
+        $page  = max(1, min(100, $page));
+        $limit = max(1, min(100, $limit));
+        [, $d] = $this->getJson('/api/images?q=' . rawurlencode($query) . '&page=' . $page . '&limit=' . $limit);
+        if ($d === null) {
+            return ['ok' => false, 'page' => $page, 'has_more' => false, 'results' => []];
+        }
+        $out = [];
+        foreach (is_array($d['results'] ?? null) ? $d['results'] : [] as $r) {
+            if (!is_array($r)) {
+                continue;
+            }
+            $src     = self::s($r['src'] ?? null);
+            $pageUrl = self::s($r['page_url'] ?? null);
+            if (self::safeHref($src) === '#' || strlen($src) > 2048 || self::safeHref($pageUrl) === '#') {
+                continue;
+            }
+            $alt   = self::cleanText(self::s($r['alt'] ?? null));
+            $title = self::cleanText(self::s($r['title'] ?? null));
+            $out[] = [
+                'src'       => $src,
+                'caption'   => mb_substr($alt !== '' ? $alt : ($title !== '' ? $title : basename((string) parse_url($src, PHP_URL_PATH))), 0, 160),
+                'page_url'  => self::cleanText($pageUrl),
+                'page_href' => $pageUrl,
+                'host'      => self::host(self::s($r['host'] ?? null)),
+            ];
+        }
+        return ['ok' => true, 'page' => $page, 'has_more' => (bool) ($d['has_more'] ?? false), 'results' => $out];
+    }
+
+    /**
+     * What the crawler did on its last run (the engine's /api/crawl), for the
+     * admin pages: when it ran, what it fetched, and the sites that failed,
+     * with why. `last` is null when no run has reported yet (the crawler
+     * never ran, or ran before it reported); `seeds` is null when the engine
+     * takes no seeds.
+     *
+     * @return array{ok:bool, seeds:int|null, last:array{started:int, finished:int, running:bool, error:string,
+     *               seeded:int, fetched:int, indexed:int, errors:int, robots_blocked:int, unchanged:int, docs:int,
+     *               problems:list<array{host:string, errors:int, robots:int, example_url:string, example:string}>}|null}
+     */
+    public function crawl(): array
+    {
+        [, $d] = $this->getJson('/api/crawl');
+        if ($d === null) {
+            return ['ok' => false, 'seeds' => null, 'last' => null];
+        }
+        $seeds = $d['seeds'] ?? null;
+        $l = $d['last'] ?? null;
+        $last = null;
+        if (is_array($l)) {
+            $problems = [];
+            foreach (is_array($l['problems'] ?? null) ? $l['problems'] : [] as $p) {
+                if (!is_array($p)) {
+                    continue;
+                }
+                $host = self::cleanText(self::s($p['host'] ?? null));
+                if ($host === '') {
+                    continue;
+                }
+                $problems[] = [
+                    'host'        => mb_substr($host, 0, 255),
+                    'errors'      => max(0, self::i($p['errors'] ?? null)),
+                    'robots'      => max(0, self::i($p['robots'] ?? null)),
+                    'example_url' => mb_substr(self::cleanText(self::s($p['example_url'] ?? null)), 0, 300),
+                    'example'     => mb_substr(self::cleanText(self::s($p['example'] ?? null)), 0, 300),
+                ];
+            }
+            $finished = $l['finished'] ?? null;
+            $last = [
+                'started'        => max(0, self::i($l['started'] ?? null)),
+                'finished'       => max(0, self::i($finished)),
+                'running'        => $finished === null,
+                'error'          => mb_substr(self::cleanText(self::s($l['error'] ?? null)), 0, 500),
+                'seeded'         => max(0, self::i($l['seeded'] ?? null)),
+                'fetched'        => max(0, self::i($l['fetched'] ?? null)),
+                'indexed'        => max(0, self::i($l['indexed'] ?? null)),
+                'errors'         => max(0, self::i($l['errors'] ?? null)),
+                'robots_blocked' => max(0, self::i($l['robots_blocked'] ?? null)),
+                'unchanged'      => max(0, self::i($l['unchanged'] ?? null)),
+                'docs'           => max(0, self::i($l['docs'] ?? null)),
+                'problems'       => $problems,
+            ];
+        }
+        return ['ok' => true, 'seeds' => is_int($seeds) ? max(0, $seeds) : null, 'last' => $last];
+    }
+
+    /**
      * How many documents the engine has indexed (its /metrics), or null when
      * it can't be asked. A search that finds nothing in an empty index is
      * told apart this way from one that just had no match.

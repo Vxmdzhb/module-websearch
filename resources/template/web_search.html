@@ -51,6 +51,11 @@
     #web_search .ws-dim{color:var(--ws-url);font-size:12px;}
     #web_search .ws-cached .ws-note{font-style:italic;font-size:12px;}
     #web_search .ws-cached .ws-text{max-width:46em;line-height:1.5;overflow-wrap:anywhere;}
+    #web_search .ws-imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin:8px 0;}
+    #web_search .ws-imgs figure{margin:0;border:1px solid var(--ws-border);padding:4px;min-width:0;}
+    #web_search .ws-imgs img{display:block;width:100%;height:140px;object-fit:contain;}
+    #web_search .ws-imgs figcaption{font-size:12px;margin-top:4px;overflow-wrap:anywhere;}
+    #web_search .ws-imgs figcaption a.ws-page{color:var(--ws-accent);}
     </style>
 
     <div class="search-header"><h1>{{lbl_heading}}</h1></div>
@@ -67,6 +72,7 @@
         <input type="hidden" name="type" value="{{cur_type}}">
         <p><label>{{lbl_query}} <input type="text" name="q" value="{{query}}" autocomplete="off"></label>
            <button type="submit">{{lbl_submit}}</button></p>
+        {{^is_images}}
         <p class="search-controls">
             <label>{{lbl_order}}
                 <select name="order">
@@ -85,6 +91,7 @@
             {{/has_lenses}}
         </p>
         {{#lens_active}}<p class="ws-dim">{{picked}}{{#description}} {{description}}{{/description}}</p>{{/lens_active}}
+        {{/is_images}}
     </form>
 
     {{#view_site}}
@@ -141,6 +148,17 @@
                 {{#index_empty}}<p class="search-empty">{{lbl_index_empty}}</p>{{#staff_hint}}<p class="search-hint">{{staff_hint}}</p>{{/staff_hint}}{{/index_empty}}
                 {{^index_empty}}<p class="search-empty">{{lbl_no_results}}</p>{{/index_empty}}
             {{/has_results}}
+            {{#is_images}}{{#has_results}}
+            <div class="ws-imgs">
+            {{#image_results}}
+                <figure>
+                    <a href="{{src}}" rel="noopener noreferrer nofollow" target="_blank"><img src="{{src}}" alt="{{caption}}" loading="lazy" referrerpolicy="no-referrer"></a>
+                    <figcaption><a class="ws-page" href="{{page_href}}" rel="noopener noreferrer nofollow" target="_blank">{{caption}}</a>{{#host}}<br><a class="ws-dim" href="{{site_url}}">{{host}}</a>{{/host}}</figcaption>
+                </figure>
+            {{/image_results}}
+            </div>
+            <p class="ws-dim">{{lbl_images_note}}</p>
+            {{/has_results}}{{/is_images}}
             {{#web_results}}
             <div class="search-result">
                 <cite class="search-url">{{url}}</cite>

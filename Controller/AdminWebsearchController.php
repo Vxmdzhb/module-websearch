@@ -86,6 +86,8 @@ final class AdminWebsearchController extends AbstractController
         $status = fn(string $s): string => $this->t->t('websearch.submit.status.' . $s);
         $pending = array_map(static fn(array $s): array => $s + ['has_note' => $s['note'] !== ''], $this->submissions->pending());
         $reviewed = array_map(fn(array $s): array => $s + ['status_label' => $status($s['status'])], $this->submissions->reviewed());
+        $crawl = $this->crawlerView();
+        $reviewed = $this->withIndexState($reviewed, $crawl);
 
         $this->ctx->set('form_action', $selfUrl);
         $this->ctx->set('prg_id', $this->prg->createId($selfUrl));
@@ -103,6 +105,13 @@ final class AdminWebsearchController extends AbstractController
         $this->ctx->set('is_editing_lens', $editing['id'] > 0);
         $this->exchangeView();
         foreach ([
+            'lbl_crawler'        => 'admin.websearch.crawler',
+            'lbl_crawler_hosts'  => 'admin.websearch.crawler.hosts',
+            'lbl_crawler_host'   => 'admin.websearch.crawler.host',
+            'lbl_crawler_errors' => 'admin.websearch.crawler.errors',
+            'lbl_crawler_robots' => 'admin.websearch.crawler.robots',
+            'lbl_crawler_example'=> 'admin.websearch.crawler.example',
+            'lbl_in_index'       => 'admin.websearch.in_index',
             'lbl_heading'        => 'admin.websearch.heading',
             'lbl_intro'          => 'admin.websearch.intro',
             'lbl_pending'        => 'admin.websearch.pending',
@@ -142,6 +151,109 @@ final class AdminWebsearchController extends AbstractController
             $this->ctx->set($ctxKey, $this->t->t($tKey));
         }
         return $this->ok();
+    }
+
+    /**
+     * The crawler: what its last run did, as the engine reports it, in one
+     * line, and the sites whose pages failed, with why.
+     *
+     * @return array{ok:bool, seeds:int|null, last:array{started:int, finished:int, running:bool, error:string,
+     *               seeded:int, fetched:int, indexed:int, errors:int, robots_blocked:int, unchanged:int, docs:int,
+     *               problems:list<array{host:string, errors:int, robots:int, example_url:string, example:string}>}|null}
+     */
+    private function crawlerView(): array
+    {
+        $c = $this->client->crawl();
+        $date = static fn(int $ts): string => $ts > 0 ? date('Y-m-d H:i', $ts) : '';
+        $lines = [];
+        $problem = true;
+        $last = $c['last'];
+        if (!$c['ok']) {
+            $lines[] = $this->t->t('admin.websearch.crawler.down');
+        } elseif ($last === null) {
+            $lines[] = $this->t->t('admin.websearch.crawler.never');
+        } elseif ($last['running'] && $last['started'] < time() - 6 * 3600) {
+            $lines[] = $this->t->t('admin.websearch.crawler.stuck', ['started' => $date($last['started'])]);
+        } elseif ($last['running']) {
+            $lines[] = $this->t->t('admin.websearch.crawler.running', ['started' => $date($last['started'])]);
+            $problem = false;
+        } elseif ($last['error'] !== '') {
+            $lines[] = $this->t->t('admin.websearch.crawler.failed', ['finished' => $date($last['finished']), 'error' => $last['error']]);
+        } else {
+            $lines[] = $this->t->t('admin.websearch.crawler.last', [
+                'finished' => $date($last['finished']),
+                'took'     => self::took($last['finished'] - $last['started']),
+                'fetched'  => (string) $last['fetched'],
+                'indexed'  => (string) $last['indexed'],
+                'errors'   => (string) $last['errors'],
+                'robots'   => (string) $last['robots_blocked'],
+                'docs'     => number_format($last['docs']),
+            ]);
+            // A run that fetched nothing at all is the thing to look at.
+            $problem = $last['fetched'] === 0;
+        }
+        if ($c['ok'] && $c['seeds'] !== null) {
+            $lines[] = $this->t->t('admin.websearch.crawler.seeds', ['count' => (string) $c['seeds']]);
+        }
+        $this->ctx->set('crawler_lines', array_map(static fn(string $l): array => ['text' => $l], $lines));
+        $this->ctx->set('crawler_problem', $problem);
+        $this->ctx->set('crawler_how', $this->t->t('admin.websearch.crawler.how'));
+        $hosts = $last['problems'] ?? [];
+        $this->ctx->set('crawler_hosts', $hosts);
+        $this->ctx->set('has_crawler_hosts', $hosts !== []);
+        return $c;
+    }
+
+    /** A run's length: seconds under a minute, else minutes, else hours and minutes. */
+    private static function took(int $secs): string
+    {
+        $secs = max(0, $secs);
+        if ($secs < 60) {
+            return $secs . ' s';
+        }
+        if ($secs < 3600) {
+            return (int) round($secs / 60) . ' min';
+        }
+        return intdiv($secs, 3600) . ' h ' . (int) round(($secs % 3600) / 60) . ' min';
+    }
+
+    /**
+     * Each approved suggestion with whether its site is in the index yet: how
+     * many pages, or, when there are none, why if the last crawl says. Asks the
+     * engine about the 15 most recent approved sites only.
+     *
+     * @param list<array<string,mixed>> $reviewed
+     * @param array{ok:bool, seeds:int|null, last:array{problems:list<array{host:string, errors:int, robots:int, example_url:string, example:string}>}|null} $crawl
+     * @return list<array<string,mixed>>
+     */
+    private function withIndexState(array $reviewed, array $crawl): array
+    {
+        $why = [];
+        foreach ($crawl['last']['problems'] ?? [] as $p) {
+            $why[$p['host']] = $p['example'];
+        }
+        $asked = 0;
+        foreach ($reviewed as $i => $row) {
+            $reviewed[$i]['index_state'] = '';
+            if (($row['status'] ?? '') !== 'approved' || !$crawl['ok'] || $asked >= 15) {
+                continue;
+            }
+            $url  = is_string($row['url'] ?? null) ? $row['url'] : '';
+            $host = WebSearchClient::host((string) parse_url($url, PHP_URL_HOST));
+            if ($host === '') {
+                continue;
+            }
+            $asked++;
+            $site = $this->client->site($host);
+            if ($site['found'] && $site['pages'] > 0) {
+                $reviewed[$i]['index_state'] = $this->t->t('admin.websearch.in_index.pages', ['count' => (string) $site['pages']]);
+            } elseif (isset($why[$host]) && $why[$host] !== '') {
+                $reviewed[$i]['index_state'] = $this->t->t('admin.websearch.in_index.failed', ['why' => $why[$host]]);
+            } else {
+                $reviewed[$i]['index_state'] = $this->t->t('admin.websearch.in_index.not_yet');
+            }
+        }
+        return $reviewed;
     }
 
     /** Index exchange: the key to give peers, and what each peer sent. */
