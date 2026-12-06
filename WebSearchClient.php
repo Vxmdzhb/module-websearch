@@ -415,6 +415,39 @@ final class WebSearchClient
     }
 
     /**
+     * How many documents the engine has indexed (its /metrics), or null when
+     * it can't be asked. A search that finds nothing in an empty index is
+     * told apart this way from one that just had no match.
+     */
+    public function docCount(): ?int
+    {
+        $context = stream_context_create(['http' => [
+            'method'          => 'GET',
+            'timeout'         => $this->config->timeoutSeconds(),
+            'ignore_errors'   => true,
+            'follow_location' => 0,
+            'max_redirects'   => 0,
+            'header'          => "Accept: text/plain\r\nConnection: close\r\n",
+        ]]);
+        $raw = @file_get_contents($this->config->baseUrl() . '/metrics', false, $context, 0, 256 * 1024);
+        $lines = http_get_last_response_headers();
+        $first = is_array($lines) ? ($lines[0] ?? '') : '';
+        if (!is_string($raw) || preg_match('#^HTTP/\S+\s+200#', $first) !== 1) {
+            return null;
+        }
+        return self::metric($raw, 'websearch_docs');
+    }
+
+    /** The value of one gauge in Prometheus text, or null when it isn't there. */
+    public static function metric(string $text, string $name): ?int
+    {
+        if (preg_match('/^' . preg_quote($name, '/') . '\s+(\d+)(?:\.\d+)?\s*$/m', $text, $m) !== 1) {
+            return null;
+        }
+        return (int) $m[1];
+    }
+
+    /**
      * @return array{ok:bool,total:int,page:int,page_size:int,results:list<array{title:string,url:string,href:string,host:string,snippet:string,peer:string}>}
      */
     private function unavailable(int $page): array

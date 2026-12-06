@@ -15,6 +15,7 @@ use AstrX\WebSearch\Personal\Personalizer;
 use AstrX\WebSearch\WebSearchClient;
 use AstrX\Kernel\AbstractController;
 use AstrX\Page\PagePermission;
+use AstrX\Admin\AdminPermission;
 
 /**
  * Clear-web search — a no-JavaScript GET form that bridges to the standalone,
@@ -166,6 +167,14 @@ final class WebSearchController extends AbstractController
                 $unavailable = true;
             }
         }
+        // Nothing found: an empty index (no crawler has run yet) is said so,
+        // instead of an ordinary "no results" that hides it. Staff get why.
+        $indexEmpty = $searched && !$unavailable && $results === [] && $this->client->docCount() === 0;
+        $isStaff    = $this->gate->can(AdminPermission::ACCESS);
+        $this->ctx->set('index_empty', $indexEmpty);
+        $this->ctx->set('lbl_index_empty', $this->t->t('websearch.index_empty'));
+        $this->ctx->set('staff_hint', !$isStaff ? '' : $this->t->t(
+            $unavailable ? 'websearch.hint_unavailable' : 'websearch.hint_index_empty'));
 
         // Data values are SHARED: safe to render in the HTML AND to expose to an
         // API caller should the operator later flip page.api_enabled on. The
