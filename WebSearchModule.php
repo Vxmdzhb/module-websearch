@@ -42,7 +42,7 @@ final class WebSearchModule implements Module
                                'web_submit' => 'site_search', 'web_explore' => 'site_search'],
             // A tab on the site's Search page.
             'extensions'   => [
-                \AstrX\Search\Tab\SearchTab::class => [\AstrX\WebSearch\WebSearchTab::class],
+                \AstrX\Search\Tab\SearchTab::class => [\AstrX\WebSearch\WebSearchTab::class, \AstrX\WebSearch\MetaSearchTab::class],
             ],
             'teardown'     => 'websearch.down.sql',
             // Templates, translations and default config (see docs/MODULES.md).

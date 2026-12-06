@@ -313,6 +313,35 @@ final class WebSearchClient
         return [$status, is_array($d) ? $d : null];
     }
 
+    /**
+     * Ask the engine for a crawl run (POST /api/crawl-now). The engine leaves a
+     * request beside its index; the service manager starts the crawl (on
+     * NixOS, a path unit). `requested` is when it was first asked; `already`:
+     * it had been asked already and not yet started.
+     *
+     * @return array{ok:bool, requested:int, already:bool}
+     */
+    public function crawlNow(): array
+    {
+        $context = stream_context_create(['http' => [
+            'method'          => 'POST',
+            'timeout'         => $this->config->timeoutSeconds(),
+            'ignore_errors'   => true,
+            'follow_location' => 0,
+            'max_redirects'   => 0,
+            'header'          => "Accept: application/json\r\nConnection: close\r\nContent-Length: 0\r\n",
+            'content'         => '',
+        ]]);
+        $raw = @file_get_contents($this->config->baseUrl() . '/api/crawl-now', false, $context, 0, 64 * 1024);
+        $lines = http_get_last_response_headers();
+        $first = is_array($lines) ? ($lines[0] ?? '') : '';
+        $d = is_string($raw) && preg_match('#^HTTP/\S+\s+200#', $first) === 1 ? json_decode($raw, true) : null;
+        if (!is_array($d)) {
+            return ['ok' => false, 'requested' => 0, 'already' => false];
+        }
+        return ['ok' => true, 'requested' => max(0, self::i($d['requested'] ?? null)), 'already' => ($d['already'] ?? false) === true];
+    }
+
     /** @return list<array{host:string, count:int}> */
     private static function hostCounts(mixed $rows): array
     {
@@ -462,15 +491,19 @@ final class WebSearchClient
      * takes no seeds. `old`: the engine answers but has no /api/crawl, so it
      * is from before the report (and before it could fetch HTTPS).
      *
-     * @return array{ok:bool, old:bool, seeds:int|null, last:array{started:int, finished:int, running:bool, error:string,
-     *               seeded:int, fetched:int, indexed:int, errors:int, robots_blocked:int, unchanged:int, docs:int,
+     * `requested`: when a run was asked for and not yet started (null: none).
+     * `https_via`: the curl the last run fetched HTTPS through ('' none, so
+     * HTTPS pages failed; null: the run is from before the report said).
+     *
+     * @return array{ok:bool, old:bool, seeds:int|null, requested:int|null, last:array{started:int, finished:int, running:bool, error:string,
+     *               seeded:int, fetched:int, indexed:int, errors:int, robots_blocked:int, unchanged:int, docs:int, https_via:string|null,
      *               problems:list<array{host:string, errors:int, robots:int, example_url:string, example:string}>}|null}
      */
     public function crawl(): array
     {
         [$status, $d] = $this->getJson('/api/crawl');
         if ($d === null) {
-            return ['ok' => false, 'old' => $status === 404, 'seeds' => null, 'last' => null];
+            return ['ok' => false, 'old' => $status === 404, 'seeds' => null, 'requested' => null, 'last' => null];
         }
         $seeds = $d['seeds'] ?? null;
         $l = $d['last'] ?? null;
@@ -506,10 +539,13 @@ final class WebSearchClient
                 'robots_blocked' => max(0, self::i($l['robots_blocked'] ?? null)),
                 'unchanged'      => max(0, self::i($l['unchanged'] ?? null)),
                 'docs'           => max(0, self::i($l['docs'] ?? null)),
+                'https_via'      => is_string($l['https_via'] ?? null) ? mb_substr(self::cleanText($l['https_via']), 0, 255) : null,
                 'problems'       => $problems,
             ];
         }
-        return ['ok' => true, 'old' => false, 'seeds' => is_int($seeds) ? max(0, $seeds) : null, 'last' => $last];
+        $requested = $d['requested'] ?? null;
+        return ['ok' => true, 'old' => false, 'seeds' => is_int($seeds) ? max(0, $seeds) : null,
+                'requested' => is_int($requested) && $requested > 0 ? $requested : null, 'last' => $last];
     }
 
     /**
@@ -565,7 +601,7 @@ final class WebSearchClient
      * collapse whitespace. The result contains no `<`/`>` markup, so even before
      * the template's `{{ }}` escaping nothing raw from the engine survives.
      */
-    private static function cleanText(string $s): string
+    public static function cleanText(string $s): string
     {
         if ($s === '') {
             return '';
@@ -580,7 +616,7 @@ final class WebSearchClient
      * A link target safe to drop into an href: the URL only if it is http(s),
      * otherwise `#`. Blocks javascript:/data: and other scheme-based XSS.
      */
-    private static function safeHref(string $url): string
+    public static function safeHref(string $url): string
     {
         if ($url === '') {
             return '#';

@@ -106,6 +106,7 @@ final class AdminWebsearchController extends AbstractController
         $this->exchangeView();
         foreach ([
             'lbl_crawler'        => 'admin.websearch.crawler',
+            'lbl_crawl_now'      => 'admin.websearch.crawl_now',
             'lbl_crawler_hosts'  => 'admin.websearch.crawler.hosts',
             'lbl_crawler_host'   => 'admin.websearch.crawler.host',
             'lbl_crawler_errors' => 'admin.websearch.crawler.errors',
@@ -157,8 +158,8 @@ final class AdminWebsearchController extends AbstractController
      * The crawler: what its last run did, as the engine reports it, in one
      * line, and the sites whose pages failed, with why.
      *
-     * @return array{ok:bool, old:bool, seeds:int|null, last:array{started:int, finished:int, running:bool, error:string,
-     *               seeded:int, fetched:int, indexed:int, errors:int, robots_blocked:int, unchanged:int, docs:int,
+     * @return array{ok:bool, old:bool, seeds:int|null, requested:int|null, last:array{started:int, finished:int, running:bool, error:string,
+     *               seeded:int, fetched:int, indexed:int, errors:int, robots_blocked:int, unchanged:int, docs:int, https_via:string|null,
      *               problems:list<array{host:string, errors:int, robots:int, example_url:string, example:string}>}|null}
      */
     private function crawlerView(): array
@@ -194,9 +195,26 @@ final class AdminWebsearchController extends AbstractController
             // A run that fetched nothing at all is the thing to look at.
             $problem = $last['fetched'] === 0;
         }
+        if ($last !== null && $last['https_via'] === '') {
+            // The likeliest reason for "nothing gets in": every https:// page failed.
+            $lines[] = $this->t->t('admin.websearch.crawler.no_curl');
+            $problem = true;
+        } elseif ($last !== null && $last['https_via'] !== null) {
+            $lines[] = $this->t->t('admin.websearch.crawler.https', ['curl' => $last['https_via']]);
+        }
         if ($c['ok'] && $c['seeds'] !== null) {
             $lines[] = $this->t->t('admin.websearch.crawler.seeds', ['count' => (string) $c['seeds']]);
         }
+        $requested = $c['requested'];
+        if ($requested !== null) {
+            // Asked for, and nothing has started since: the server has no path
+            // unit on the request (its infra is older than this page).
+            $unheard = $requested < time() - 180 && ($last === null || $last['started'] < $requested);
+            $lines[] = $this->t->t($unheard ? 'admin.websearch.crawler.unheard' : 'admin.websearch.crawler.requested',
+                ['requested' => $date($requested)]);
+            $problem = $problem || $unheard;
+        }
+        $this->ctx->set('can_crawl_now', $c['ok'] && $requested === null);
         $this->ctx->set('crawler_lines', array_map(static fn(string $l): array => ['text' => $l], $lines));
         $this->ctx->set('crawler_problem', $problem);
         $this->ctx->set('crawler_how', $this->t->t('admin.websearch.crawler.how'));
@@ -225,7 +243,7 @@ final class AdminWebsearchController extends AbstractController
      * engine about the 15 most recent approved sites only.
      *
      * @param list<array<string,mixed>> $reviewed
-     * @param array{ok:bool, old:bool, seeds:int|null, last:array{problems:list<array{host:string, errors:int, robots:int, example_url:string, example:string}>}|null} $crawl
+     * @param array{ok:bool, old:bool, seeds:int|null, requested:int|null, last:array{problems:list<array{host:string, errors:int, robots:int, example_url:string, example:string}>}|null} $crawl
      * @return list<array<string,mixed>>
      */
     private function withIndexState(array $reviewed, array $crawl): array
@@ -312,9 +330,24 @@ final class AdminWebsearchController extends AbstractController
                     }
                 }
                 if ($this->submissions->decide($id, $me, $approve)) {
-                    $this->flash->set('success', $this->t->t($approve ? 'admin.websearch.approved' : 'admin.websearch.rejected'));
+                    // An approved site is crawled now, not within the hour.
+                    $crawling = $approve && $this->client->crawlNow()['ok'];
+                    $this->flash->set('success', $this->t->t($approve
+                        ? ($crawling ? 'admin.websearch.approved_crawling' : 'admin.websearch.approved')
+                        : 'admin.websearch.rejected'));
                     $this->audit->log($approve ? 'websearch.submission.approve' : 'websearch.submission.reject',
                         'websearch_submission')->drainTo($this->collector);
+                }
+                return '';
+            case 'crawl_now':
+                $r = $this->client->crawlNow();
+                $this->flash->set($r['ok'] ? 'success' : 'error', $this->t->t(match (true) {
+                    !$r['ok']     => 'admin.websearch.crawl_now.failed',
+                    $r['already'] => 'admin.websearch.crawl_now.already',
+                    default       => 'admin.websearch.crawl_now.asked',
+                }));
+                if ($r['ok'] && !$r['already']) {
+                    $this->audit->log('websearch.crawl_now', 'websearch')->drainTo($this->collector);
                 }
                 return '';
             case 'save_lens':

@@ -7,6 +7,14 @@
 
 <h3>{{lbl_crawler}}</h3>
 {{#crawler_lines}}<p>{{#crawler_problem}}<strong>{{text}}</strong>{{/crawler_problem}}{{^crawler_problem}}{{text}}{{/crawler_problem}}</p>{{/crawler_lines}}
+{{#can_crawl_now}}
+<form method="POST">
+  <input type="hidden" name="prg_id" value="{{prg_id}}">
+  <input type="hidden" name="_csrf"  value="{{csrf_token}}">
+  <input type="hidden" name="action" value="crawl_now">
+  <p><button type="submit" class="input">{{lbl_crawl_now}}</button></p>
+</form>
+{{/can_crawl_now}}
 {{#has_crawler_hosts}}
 <details>
   <summary>{{lbl_crawler_hosts}}</summary>

@@ -17,4 +17,9 @@ return [
         'timeout_seconds' => 3,                       // per-request network timeout (clamped 1–5)
         'per_page'        => 10,                       // results-per-page hint (engine paginates; clamped 1–50)
     ],
+    // Search → Other engines: a SearXNG on loopback (its JSON format on).
+    'MetaSearchConfig' => [
+        'base_url'        => 'http://127.0.0.1:8888', // SearXNG, localhost only
+        'timeout_seconds' => 8,                       // SearXNG waits for its engines (clamped 1–15)
+    ],
 ];
