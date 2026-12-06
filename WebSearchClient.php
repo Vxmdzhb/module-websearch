@@ -459,17 +459,18 @@ final class WebSearchClient
      * admin pages: when it ran, what it fetched, and the sites that failed,
      * with why. `last` is null when no run has reported yet (the crawler
      * never ran, or ran before it reported); `seeds` is null when the engine
-     * takes no seeds.
+     * takes no seeds. `old`: the engine answers but has no /api/crawl, so it
+     * is from before the report (and before it could fetch HTTPS).
      *
-     * @return array{ok:bool, seeds:int|null, last:array{started:int, finished:int, running:bool, error:string,
+     * @return array{ok:bool, old:bool, seeds:int|null, last:array{started:int, finished:int, running:bool, error:string,
      *               seeded:int, fetched:int, indexed:int, errors:int, robots_blocked:int, unchanged:int, docs:int,
      *               problems:list<array{host:string, errors:int, robots:int, example_url:string, example:string}>}|null}
      */
     public function crawl(): array
     {
-        [, $d] = $this->getJson('/api/crawl');
+        [$status, $d] = $this->getJson('/api/crawl');
         if ($d === null) {
-            return ['ok' => false, 'seeds' => null, 'last' => null];
+            return ['ok' => false, 'old' => $status === 404, 'seeds' => null, 'last' => null];
         }
         $seeds = $d['seeds'] ?? null;
         $l = $d['last'] ?? null;
@@ -508,7 +509,7 @@ final class WebSearchClient
                 'problems'       => $problems,
             ];
         }
-        return ['ok' => true, 'seeds' => is_int($seeds) ? max(0, $seeds) : null, 'last' => $last];
+        return ['ok' => true, 'old' => false, 'seeds' => is_int($seeds) ? max(0, $seeds) : null, 'last' => $last];
     }
 
     /**

@@ -157,7 +157,7 @@ final class AdminWebsearchController extends AbstractController
      * The crawler: what its last run did, as the engine reports it, in one
      * line, and the sites whose pages failed, with why.
      *
-     * @return array{ok:bool, seeds:int|null, last:array{started:int, finished:int, running:bool, error:string,
+     * @return array{ok:bool, old:bool, seeds:int|null, last:array{started:int, finished:int, running:bool, error:string,
      *               seeded:int, fetched:int, indexed:int, errors:int, robots_blocked:int, unchanged:int, docs:int,
      *               problems:list<array{host:string, errors:int, robots:int, example_url:string, example:string}>}|null}
      */
@@ -168,7 +168,9 @@ final class AdminWebsearchController extends AbstractController
         $lines = [];
         $problem = true;
         $last = $c['last'];
-        if (!$c['ok']) {
+        if ($c['old']) {
+            $lines[] = $this->t->t('admin.websearch.crawler.old');
+        } elseif (!$c['ok']) {
             $lines[] = $this->t->t('admin.websearch.crawler.down');
         } elseif ($last === null) {
             $lines[] = $this->t->t('admin.websearch.crawler.never');
@@ -223,7 +225,7 @@ final class AdminWebsearchController extends AbstractController
      * engine about the 15 most recent approved sites only.
      *
      * @param list<array<string,mixed>> $reviewed
-     * @param array{ok:bool, seeds:int|null, last:array{problems:list<array{host:string, errors:int, robots:int, example_url:string, example:string}>}|null} $crawl
+     * @param array{ok:bool, old:bool, seeds:int|null, last:array{problems:list<array{host:string, errors:int, robots:int, example_url:string, example:string}>}|null} $crawl
      * @return list<array<string,mixed>>
      */
     private function withIndexState(array $reviewed, array $crawl): array
@@ -235,7 +237,8 @@ final class AdminWebsearchController extends AbstractController
         $asked = 0;
         foreach ($reviewed as $i => $row) {
             $reviewed[$i]['index_state'] = '';
-            if (($row['status'] ?? '') !== 'approved' || !$crawl['ok'] || $asked >= 15) {
+            // An engine from before the report still answers for its sites.
+            if (($row['status'] ?? '') !== 'approved' || (!$crawl['ok'] && !$crawl['old']) || $asked >= 15) {
                 continue;
             }
             $url  = is_string($row['url'] ?? null) ? $row['url'] : '';

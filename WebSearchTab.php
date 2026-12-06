@@ -78,14 +78,18 @@ final class WebSearchTab implements SearchTab, SearchTabStatus
         if ($docs === null) {
             return ['text' => $this->t->t('websearch.status.down'), 'problem' => true];
         }
-        if ($docs === 0) {
-            return ['text' => $this->t->t('websearch.status.empty'), 'problem' => true];
-        }
-        $text = $this->t->t('websearch.status.docs', ['count' => number_format($docs)]);
-        $last = $this->client->crawl()['last'];
+        $crawl = $this->client->crawl();
+        $text = $docs === 0
+            ? $this->t->t('websearch.status.empty')
+            : $this->t->t('websearch.status.docs', ['count' => number_format($docs)]);
+        $last = $crawl['last'];
         if ($last !== null && $last['finished'] > 0) {
             $text .= ' ' . $this->t->t('websearch.status.crawled', ['date' => date('Y-m-d H:i', $last['finished'])]);
         }
-        return ['text' => $text, 'problem' => false];
+        if ($crawl['old']) {
+            // The likeliest reason for an index that never grows.
+            $text .= ' ' . $this->t->t('websearch.status.old');
+        }
+        return ['text' => $text, 'problem' => $docs === 0 || $crawl['old']];
     }
 }
