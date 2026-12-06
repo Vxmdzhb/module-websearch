@@ -8,6 +8,7 @@ use AstrX\Routing\UrlGenerator;
 use AstrX\Search\Tab\SearchHit;
 use AstrX\Search\Tab\SearchTab;
 use AstrX\Search\Tab\SearchTabPage;
+use AstrX\Search\Tab\SearchTabStatus;
 use AstrX\WebSearch\Controller\WebSearchController;
 use AstrX\WebSearch\Personal\Personalizer;
 
@@ -15,7 +16,7 @@ use AstrX\WebSearch\Personal\Personalizer;
  * The Search page's "Web" tab: The web, through the websearch engine. The client has already cleaned every
  * field and reduced each link to http(s).
  */
-final class WebSearchTab implements SearchTab
+final class WebSearchTab implements SearchTab, SearchTabStatus
 {
     public function __construct(
         private readonly WebSearchClient $client,
@@ -64,6 +65,22 @@ final class WebSearchTab implements SearchTab
             );
         }
         $pages = max(1, intdiv($resp['total'] + max(1, $resp['page_size']) - 1, max(1, $resp['page_size'])));
-        return new SearchTabPage(true, $hits, $resp['total'], $resp['page'] < $pages, $more);
+        // Nothing found in an index that holds nothing: say so, so an empty
+        // index isn't taken for a search with no match.
+        $note = $hits === [] && $this->client->docCount() === 0 ? $this->t->t('websearch.index_empty') : '';
+        return new SearchTabPage(true, $hits, $resp['total'], $resp['page'] < $pages, $more, $note);
+    }
+
+    public function status(): array
+    {
+        $this->t->load('WebSearch');
+        $docs = $this->client->docCount();
+        if ($docs === null) {
+            return ['text' => $this->t->t('websearch.status.down'), 'problem' => true];
+        }
+        if ($docs === 0) {
+            return ['text' => $this->t->t('websearch.status.empty'), 'problem' => true];
+        }
+        return ['text' => $this->t->t('websearch.status.docs', ['count' => number_format($docs)]), 'problem' => false];
     }
 }

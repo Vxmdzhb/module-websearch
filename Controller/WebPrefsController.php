@@ -17,6 +17,7 @@ use AstrX\Template\TemplateVars;
 use AstrX\User\UserSession;
 use AstrX\WebSearch\Personal\Lenses;
 use AstrX\WebSearch\Personal\SitePrefs;
+use AstrX\Search\SearchSections;
 
 /**
  * Search preferences (members): how the web search treats particular sites
@@ -48,6 +49,7 @@ final class WebPrefsController extends AbstractController
         private readonly UrlGenerator $urlGen,
         private readonly Translator   $t,
         private readonly FlashBag     $flash,
+        private readonly SearchSections $sections,
     ) {
         parent::__construct($collector);
     }
@@ -55,6 +57,10 @@ final class WebPrefsController extends AbstractController
     /** @return Result<mixed> */
     public function handle(): Result
     {
+        // Admin → Search can switch this section off.
+        if (!$this->sections->isOn('web')) {
+            return $this->notFound();
+        }
         $this->t->load('WebSearch');
         if (!$this->session->isLoggedIn()) {
             Response::redirect($this->urlGen->toPage($this->t->t('WORDING_LOGIN')))->send()->drainTo($this->collector);

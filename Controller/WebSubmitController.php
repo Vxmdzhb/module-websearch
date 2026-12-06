@@ -16,6 +16,7 @@ use AstrX\Session\PrgHandler;
 use AstrX\Template\TemplateVars;
 use AstrX\User\UserSession;
 use AstrX\WebSearch\Personal\Submissions;
+use AstrX\Search\SearchSections;
 
 /**
  * Submit a site (members): suggest a clear-web site for the index, with a
@@ -38,6 +39,7 @@ final class WebSubmitController extends AbstractController
         private readonly UrlGenerator $urlGen,
         private readonly Translator   $t,
         private readonly FlashBag     $flash,
+        private readonly SearchSections $sections,
     ) {
         parent::__construct($collector);
     }
@@ -45,6 +47,10 @@ final class WebSubmitController extends AbstractController
     /** @return Result<mixed> */
     public function handle(): Result
     {
+        // Admin → Search can switch this section off.
+        if (!$this->sections->isOn('web')) {
+            return $this->notFound();
+        }
         $this->t->load('WebSearch');
         if (!$this->session->isLoggedIn()) {
             Response::redirect($this->urlGen->toPage($this->t->t('WORDING_LOGIN')))->send()->drainTo($this->collector);

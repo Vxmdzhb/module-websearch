@@ -16,6 +16,7 @@ use AstrX\WebSearch\WebSearchClient;
 use AstrX\Kernel\AbstractController;
 use AstrX\Page\PagePermission;
 use AstrX\Admin\AdminPermission;
+use AstrX\Search\SearchSections;
 
 /**
  * Clear-web search — a no-JavaScript GET form that bridges to the standalone,
@@ -49,6 +50,7 @@ final class WebSearchController extends AbstractController
         private readonly UrlGenerator           $urlGen,
         private readonly WebSearchClient        $client,
         private readonly Personalizer           $personal,
+        private readonly SearchSections $sections,
     ) {
         parent::__construct($collector);
     }
@@ -67,6 +69,10 @@ final class WebSearchController extends AbstractController
     /** @return Result<mixed> */
     public function handle(): Result
     {
+        // Admin → Search can switch this section off.
+        if (!$this->sections->isOn('web')) {
+            return $this->notFound();
+        }
         $this->t->load('WebSearch');
 
         if ($this->gate->cannot(PagePermission::VIEW)) {
@@ -106,7 +112,11 @@ final class WebSearchController extends AbstractController
         }
         $this->ctx->set('lens_options', $lensOptions);
         $this->ctx->set('has_lenses', count($lensOptions) > 1);
-        $this->ctx->set('lens_active', $lens !== null ? [['name' => $lens['name'], 'description' => $lens['description']]] : []);
+        $this->ctx->set('lens_active', $lens !== null ? [[
+            'name'        => $lens['name'],
+            'picked'      => $this->t->t('websearch.lens.picked', ['name' => $lens['name']]),
+            'description' => $lens['description'],
+        ]] : []);
         $this->ctx->set('logged_in', $loggedIn);
         $this->ctx->set('explore_url', $this->urlGen->toPage($this->t->t('WORDING_WEB_EXPLORE')));
         $this->ctx->set('prefs_url', $this->urlGen->toPage($this->t->t('WORDING_WEB_PREFS')));

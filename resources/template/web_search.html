@@ -84,7 +84,7 @@
             </label>
             {{/has_lenses}}
         </p>
-        {{#lens_active}}<p class="ws-dim">{{name}}: {{description}}</p>{{/lens_active}}
+        {{#lens_active}}<p class="ws-dim">{{picked}}{{#description}} {{description}}{{/description}}</p>{{/lens_active}}
     </form>
 
     {{#view_site}}

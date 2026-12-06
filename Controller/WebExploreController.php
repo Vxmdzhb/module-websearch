@@ -13,6 +13,7 @@ use AstrX\Result\Result;
 use AstrX\Routing\UrlGenerator;
 use AstrX\Template\TemplateVars;
 use AstrX\WebSearch\WebSearchClient;
+use AstrX\Search\SearchSections;
 
 /**
  * Explore: a random handful of the sites in the web index, small and clean
@@ -31,6 +32,7 @@ final class WebExploreController extends AbstractController
         private readonly Translator     $t,
         private readonly UrlGenerator   $urlGen,
         private readonly WebSearchClient $client,
+        private readonly SearchSections $sections,
     ) {
         parent::__construct($collector);
     }
@@ -38,6 +40,10 @@ final class WebExploreController extends AbstractController
     /** @return Result<mixed> */
     public function handle(): Result
     {
+        // Admin → Search can switch this section off.
+        if (!$this->sections->isOn('web')) {
+            return $this->notFound();
+        }
         $this->t->load('WebSearch');
         if ($this->gate->cannot(PagePermission::VIEW)) {
             return $this->notFound();
