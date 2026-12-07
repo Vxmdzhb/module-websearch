@@ -314,6 +314,181 @@ final class WebSearchClient
     }
 
     /**
+     * POST to a path of the engine's API, parameters in the query string (the
+     * engine reads no body): the status and the decoded object, as getJson.
+     *
+     * @return array{0:int, 1:array<mixed>|null}
+     */
+    private function postJson(string $pathAndQuery): array
+    {
+        $context = stream_context_create(['http' => [
+            'method'          => 'POST',
+            'timeout'         => $this->config->timeoutSeconds(),
+            'ignore_errors'   => true,
+            'follow_location' => 0,
+            'max_redirects'   => 0,
+            'header'          => "Accept: application/json\r\nConnection: close\r\nContent-Length: 0\r\n",
+            'content'         => '',
+        ]]);
+        $raw = @file_get_contents($this->config->baseUrl() . $pathAndQuery, false, $context, 0, 1024 * 1024);
+        $lines = http_get_last_response_headers();
+        $first = is_array($lines) ? ($lines[0] ?? '') : '';
+        $status = preg_match('#^HTTP/\S+\s+(\d{3})#', $first, $m) === 1 ? (int) $m[1] : 0;
+        if (!is_string($raw) || $status !== 200) {
+            return [$status, null];
+        }
+        $d = json_decode($raw, true);
+        return [$status, is_array($d) ? $d : null];
+    }
+
+    /** `page` and `limit` for a listing, within what the engine accepts. */
+    private static function paging(int $page, int $limit): string
+    {
+        return '&page=' . max(1, min(10000, $page)) . '&limit=' . max(1, min(200, $limit));
+    }
+
+    /**
+     * The sites in the index, for the admin: each with its pages and when the
+     * last of them was fetched. `sort`: 'pages' (the most first) or 'host'.
+     *
+     * @return array{ok:bool, total:int, page:int, limit:int, hosts:list<array{host:string, pages:int, last_fetched:int}>}
+     */
+    public function hosts(string $q, string $sort, int $page, int $limit = 50): array
+    {
+        [, $d] = $this->getJson('/api/hosts?q=' . rawurlencode(mb_substr(trim($q), 0, 200))
+            . '&sort=' . ($sort === 'host' ? 'host' : 'pages') . self::paging($page, $limit));
+        if ($d === null) {
+            return ['ok' => false, 'total' => 0, 'page' => 1, 'limit' => $limit, 'hosts' => []];
+        }
+        $hosts = [];
+        foreach (is_array($d['hosts'] ?? null) ? $d['hosts'] : [] as $row) {
+            $host = is_array($row) ? self::host(self::s($row['host'] ?? null)) : '';
+            if ($host === '' || !is_array($row)) {
+                continue;
+            }
+            $hosts[] = ['host' => $host, 'pages' => max(0, self::i($row['pages'] ?? null)),
+                        'last_fetched' => max(0, self::i($row['last_fetched'] ?? null))];
+        }
+        return ['ok' => true, 'total' => max(0, self::i($d['total'] ?? null)), 'page' => max(1, self::i($d['page'] ?? null, 1)),
+                'limit' => max(1, self::i($d['limit'] ?? null, $limit)), 'hosts' => $hosts];
+    }
+
+    /**
+     * The pages in the index, of one site (`host`, exactly) or all, whose
+     * address or title contains `q`, by address.
+     *
+     * @return array{ok:bool, total:int, page:int, limit:int, pages:list<array{url:string, href:string, title:string, fetched_at:int, status:int}>}
+     */
+    public function pages(string $host, string $q, int $page, int $limit = 50): array
+    {
+        [, $d] = $this->getJson('/api/pages?host=' . rawurlencode(self::host($host)) . '&q=' . rawurlencode(mb_substr(trim($q), 0, 200))
+            . self::paging($page, $limit));
+        if ($d === null) {
+            return ['ok' => false, 'total' => 0, 'page' => 1, 'limit' => $limit, 'pages' => []];
+        }
+        $pages = [];
+        foreach (is_array($d['pages'] ?? null) ? $d['pages'] : [] as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $url = mb_substr(self::cleanText(self::s($row['url'] ?? null)), 0, 2000);
+            if ($url === '') {
+                continue;
+            }
+            $pages[] = ['url' => $url, 'href' => self::safeHref($url), 'title' => mb_substr(self::cleanText(self::s($row['title'] ?? null)), 0, 300),
+                        'fetched_at' => max(0, self::i($row['fetched_at'] ?? null)), 'status' => self::i($row['status'] ?? null)];
+        }
+        return ['ok' => true, 'total' => max(0, self::i($d['total'] ?? null)), 'page' => max(1, self::i($d['page'] ?? null, 1)),
+                'limit' => max(1, self::i($d['limit'] ?? null, $limit)), 'pages' => $pages];
+    }
+
+    /**
+     * The crawler's seed file: the addresses each run starts from. ok=false
+     * when the engine is unreachable or takes no seeds.
+     *
+     * @return array{ok:bool, seeds:list<string>}
+     */
+    public function seeds(): array
+    {
+        [, $d] = $this->getJson('/api/seeds');
+        if ($d === null) {
+            return ['ok' => false, 'seeds' => []];
+        }
+        $seeds = [];
+        foreach (is_array($d['seeds'] ?? null) ? $d['seeds'] : [] as $u) {
+            $u = is_string($u) ? mb_substr(self::cleanText($u), 0, 2000) : '';
+            if ($u !== '') {
+                $seeds[] = $u;
+            }
+        }
+        return ['ok' => true, 'seeds' => $seeds];
+    }
+
+    /**
+     * Take addresses out of the seed file. What was fetched stays in the index.
+     *
+     * @param list<string> $urls
+     * @return array{ok:bool, removed:int}
+     */
+    public function removeSeeds(array $urls): array
+    {
+        $query = [];
+        foreach (array_slice($urls, 0, 100) as $u) {
+            $query[] = 'url=' . rawurlencode($u);
+        }
+        if ($query === []) {
+            return ['ok' => true, 'removed' => 0];
+        }
+        [, $d] = $this->postJson('/api/seeds/remove?' . implode('&', $query));
+        return $d === null ? ['ok' => false, 'removed' => 0] : ['ok' => true, 'removed' => max(0, self::i($d['removed'] ?? null))];
+    }
+
+    /**
+     * Take a site (`kind` 'host': it and its subdomains, also out of the seed
+     * file) or one page ('url') out of the index, from every answer at once
+     * and never crawled again; with `$exclude` false, give it back.
+     *
+     * @return array{ok:bool, changed:bool, seeds_removed:int}
+     */
+    public function exclude(string $kind, string $value, bool $exclude): array
+    {
+        $param = $kind === 'host' ? 'host' : 'url';
+        [, $d] = $this->postJson(($exclude ? '/api/exclude?' : '/api/allow?') . $param . '=' . rawurlencode(mb_substr(trim($value), 0, 2000)));
+        if ($d === null) {
+            return ['ok' => false, 'changed' => false, 'seeds_removed' => 0];
+        }
+        return ['ok' => true, 'changed' => ($d['changed'] ?? false) === true, 'seeds_removed' => max(0, self::i($d['seeds_removed'] ?? null))];
+    }
+
+    /**
+     * What the admin took out of the index.
+     *
+     * @return array{ok:bool, hosts:list<string>, urls:list<string>}
+     */
+    public function excluded(): array
+    {
+        [, $d] = $this->getJson('/api/excluded');
+        if ($d === null) {
+            return ['ok' => false, 'hosts' => [], 'urls' => []];
+        }
+        $hosts = [];
+        foreach (is_array($d['hosts'] ?? null) ? $d['hosts'] : [] as $h) {
+            $h = self::host(self::s($h));
+            if ($h !== '') {
+                $hosts[] = $h;
+            }
+        }
+        $urls = [];
+        foreach (is_array($d['urls'] ?? null) ? $d['urls'] : [] as $u) {
+            $u = mb_substr(self::cleanText(self::s($u)), 0, 2000);
+            if ($u !== '') {
+                $urls[] = $u;
+            }
+        }
+        return ['ok' => true, 'hosts' => $hosts, 'urls' => $urls];
+    }
+
+    /**
      * Ask the engine for a crawl run (POST /api/crawl-now). The engine leaves a
      * request beside its index; the service manager starts the crawl (on
      * NixOS, a path unit). `requested` is when it was first asked; `already`:

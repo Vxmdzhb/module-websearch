@@ -107,6 +107,18 @@ final class Submissions
         }
     }
 
+    /** Forget a decided suggestion (the list of decisions only; not the index). */
+    public function forget(int $id): bool
+    {
+        try {
+            $st = $this->pdo->prepare("DELETE FROM websearch_submission WHERE id = :id AND status <> 'pending'");
+            $st->execute([':id' => $id]);
+            return $st->rowCount() === 1;
+        } catch (\PDOException) {
+            return false;
+        }
+    }
+
     /**
      * @param array<string,string|int> $args
      * @return list<Submission>
