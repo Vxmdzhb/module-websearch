@@ -6,7 +6,7 @@ Clear-web search page backed by the astrx-suite web search engine — the **Clea
 
 - Module key: `websearch` (switch it on in the site's `resources/config/Modules.config.php`)
 - Pages: `web_search`, `web_prefs`, `web_submit`, `web_explore`, `admin_websearch`
-- Requires: `astrx/auth`, `astrx/cms`, `astrx/config`, `astrx/csrf`, `astrx/http`, `astrx/i18n`, `astrx/kernel`, `astrx/module`, `astrx/module-search`, `astrx/pagination`, `astrx/result`, `astrx/routing`, `astrx/session`, `astrx/template`
+- Requires: `astrx/auth`, `astrx/cms`, `astrx/config`, `astrx/csrf`, `astrx/http`, `astrx/i18n`, `astrx/kernel`, `astrx/module`, `astrx/module-search`, `astrx/result`, `astrx/routing`, `astrx/session`, `astrx/template`
 
 It adds a **Web** tab to the site's Search page
 ([module-search](https://github.com/Vxmdzhb/module-search)), which shows

@@ -11,7 +11,6 @@ use AstrX\Http\Request;
 use AstrX\Http\Response;
 use AstrX\I18n\Translator;
 use AstrX\Kernel\AbstractController;
-use AstrX\Pagination\Pagination;
 use AstrX\Result\DiagnosticsCollector;
 use AstrX\Result\Result;
 use AstrX\Routing\UrlGenerator;
@@ -24,24 +23,22 @@ use AstrX\WebSearch\Personal\Submissions;
 use AstrX\WebSearch\WebSearchClient;
 
 /**
- * Admin → Web search, in four views (`?view=`):
+ * Admin → Web search, in two views (`?view=`):
  *
  *   - the overview: the crawler, the sites members suggested (approve one and
  *     it goes to the crawler's seed file through the engine, or reject it;
  *     forget a decision), the site's lenses, the index exchange;
- *   - `seeds`: the crawler's seed file, added to and taken from;
- *   - `index`: every site in the index and, for one site, its pages, each
- *     with a button that takes it out (out of every answer at once, and never
- *     crawled again);
- *   - `removed`: what was taken out, each with "Allow again".
+ *   - `seeds`: the crawler's seed file, added to and taken from.
+ *
+ * The index itself (every site, every page, taking them out) is on Admin →
+ * Engines with the other engines' indexes; the tabs here link to it.
  *
  * Under the admin root (ADMIN_ACCESS); forms through PRG with a CSRF token.
  */
 final class AdminWebsearchController extends AbstractController
 {
     private const string FORM = 'admin_websearch';
-    private const array VIEWS = ['', 'seeds', 'index', 'removed'];
-    private const int PER_PAGE = 50;
+    private const array VIEWS = ['', 'seeds'];
 
     public function __construct(
         DiagnosticsCollector             $collector,
@@ -90,11 +87,7 @@ final class AdminWebsearchController extends AbstractController
         $this->tabs($view);
         $this->labels();
         if ($view !== '') {
-            match ($view) {
-                'seeds'   => $this->seedsView(),
-                'index'   => $this->indexView(),
-                default   => $this->removedView(),
-            };
+            $this->seedsView();
             return $this->ok();
         }
 
@@ -183,36 +176,13 @@ final class AdminWebsearchController extends AbstractController
             'lbl_seeds_add_hint' => 'admin.websearch.seeds.add_hint',
             'lbl_seeds_add_go'   => 'admin.websearch.seeds.add_go',
             'lbl_remove_seed'    => 'admin.websearch.seeds.remove',
-            'lbl_index'          => 'admin.websearch.index',
-            'lbl_index_intro'    => 'admin.websearch.index.intro',
-            'lbl_index_none'     => 'admin.websearch.index.none',
-            'lbl_index_filter'   => 'admin.websearch.index.filter',
-            'lbl_index_sort'     => 'admin.websearch.index.sort',
-            'lbl_sort_pages'     => 'admin.websearch.index.sort_pages',
-            'lbl_sort_host'      => 'admin.websearch.index.sort_host',
-            'lbl_index_go'       => 'admin.websearch.index.go',
-            'lbl_col_site'       => 'admin.websearch.index.site',
-            'lbl_col_pages'      => 'admin.websearch.index.pages',
-            'lbl_col_fetched'    => 'admin.websearch.index.fetched',
-            'lbl_col_page'       => 'admin.websearch.index.page',
-            'lbl_col_http'       => 'admin.websearch.index.http',
-            'lbl_show_pages'     => 'admin.websearch.index.show_pages',
-            'lbl_remove_site'    => 'admin.websearch.index.remove_site',
-            'lbl_remove_page'    => 'admin.websearch.index.remove_page',
-            'lbl_all_sites'      => 'admin.websearch.index.all_sites',
-            'lbl_removed'        => 'admin.websearch.removed',
-            'lbl_removed_intro'  => 'admin.websearch.removed.intro',
-            'lbl_removed_none'   => 'admin.websearch.removed.none',
-            'lbl_removed_sites'  => 'admin.websearch.removed.sites',
-            'lbl_removed_pages'  => 'admin.websearch.removed.pages',
-            'lbl_allow'          => 'admin.websearch.removed.allow',
             'lbl_engine_down'    => 'admin.websearch.engine_down',
         ] as $ctxKey => $tKey) {
             $this->ctx->set($ctxKey, $this->t->t($tKey));
         }
     }
 
-    /** The links between the four views. */
+    /** The links between the views (two here, two on Admin → Engines). */
     private function tabs(string $view): void
     {
         $tabs = [];
@@ -221,6 +191,14 @@ final class AdminWebsearchController extends AbstractController
                 'url'     => $this->viewUrl($v),
                 'label'   => $this->t->t('admin.websearch.view.' . ($v === '' ? 'overview' : $v)),
                 'current' => $v === $view,
+            ];
+        }
+        // The index and what was taken out of it live on Admin → Engines.
+        foreach (['web' => 'index', 'web_removed' => 'removed'] as $engineView => $label) {
+            $tabs[] = [
+                'url'     => $this->urlGen->toPage($this->t->t('WORDING_ADMIN_SUITE'), ['view' => $engineView]),
+                'label'   => $this->t->t('admin.websearch.view.' . $label),
+                'current' => false,
             ];
         }
         $this->ctx->set('view_tabs', $tabs);
@@ -250,87 +228,6 @@ final class AdminWebsearchController extends AbstractController
         $this->ctx->set('seed_rows', $rows);
         $this->ctx->set('has_seed_rows', $rows !== []);
         $this->ctx->set('seed_count', count($rows));
-    }
-
-    /** Every site in the index, or one site's pages; each can be taken out. */
-    private function indexView(): void
-    {
-        $host  = WebSearchClient::host(self::queryStr($this->request, 'host'));
-        $q     = mb_substr(trim(self::queryStr($this->request, 'q')), 0, 200);
-        $sort  = self::queryStr($this->request, 'sort') === 'host' ? 'host' : 'pages';
-        $page  = max(1, min(10000, self::queryInt($this->request, 'p', 1)));
-        $this->ctx->set('index_host', $host);
-        $this->ctx->set('index_q', $q);
-        $this->ctx->set('index_sort_host', $sort === 'host');
-        $this->ctx->set('index_of_host', $host !== '');
-        $this->ctx->set('index_all_url', $this->viewUrl('index'));
-        $this->ctx->set('back_view', 'index');
-        $this->ctx->set('back_host', $host);
-        $this->ctx->set('back_q', $q);
-        $this->ctx->set('back_page', $page);
-        $when = static fn(int $t): string => $t > 0 ? gmdate('Y-m-d H:i', $t) : '—';
-        if ($host !== '') {
-            $r = $this->client->pages($host, $q, $page, self::PER_PAGE);
-            $rows = array_map(static fn(array $p): array => [
-                'url' => $p['url'], 'href' => $p['href'], 'title' => $p['title'] !== '' ? $p['title'] : '—',
-                'fetched' => $when($p['fetched_at']), 'status' => $p['status'] > 0 ? (string) $p['status'] : '—',
-            ], $r['pages']);
-            $this->ctx->set('page_rows', $rows);
-            $this->ctx->set('has_page_rows', $rows !== []);
-            $args = ['host' => $host, 'q' => $q];
-        } else {
-            $r = $this->client->hosts($q, $sort, $page, self::PER_PAGE);
-            $rows = [];
-            foreach ($r['hosts'] as $h) {
-                $rows[] = ['host' => $h['host'], 'title' => $h['title'], 'has_title' => $h['title'] !== '',
-                           'pages' => $h['pages'], 'fetched' => $when($h['last_fetched']),
-                           'pages_url' => $this->viewUrl('index', ['host' => $h['host']])];
-            }
-            $this->ctx->set('host_rows', $rows);
-            $this->ctx->set('has_host_rows', $rows !== []);
-            $args = ['q' => $q, 'sort' => $sort === 'host' ? 'host' : ''];
-        }
-        $this->ctx->set('engine_down', !$r['ok']);
-        $pages = max(1, (int) ceil($r['total'] / self::PER_PAGE));
-        $this->ctx->set('index_total', $r['total']);
-        $this->ctx->set('index_summary', $this->t->t($host !== '' ? 'admin.websearch.index.n_pages' : 'admin.websearch.index.n_sites', [
-            'count' => number_format($r['total']), 'page' => (string) min($page, $pages), 'pages' => (string) $pages,
-        ]));
-        $this->ctx->set('index_pager', Pagination::pagerFor($page, $pages,
-            fn(int $p): string => $this->viewUrl('index', $args + ['p' => $p])));
-    }
-
-    /** What was taken out, each with "Allow again". */
-    private function removedView(): void
-    {
-        $x = $this->client->excluded();
-        $this->ctx->set('engine_down', !$x['ok']);
-        $hosts = array_map(static fn(string $h): array => ['value' => $h], $x['hosts']);
-        $urls  = array_map(static fn(string $u): array => ['value' => $u], $x['urls']);
-        $this->ctx->set('removed_hosts', $hosts);
-        $this->ctx->set('removed_urls', $urls);
-        $this->ctx->set('has_removed_hosts', $hosts !== []);
-        $this->ctx->set('has_removed_urls', $urls !== []);
-        $this->ctx->set('has_removed', $hosts !== [] || $urls !== []);
-    }
-
-    /**
-     * Where a form in the index view goes back to: the same view, site, filter
-     * and page, rebuilt from what was posted (never a posted URL).
-     *
-     * @param array<string,mixed> $posted
-     */
-    private function backTo(array $posted): string
-    {
-        $view = self::mStr($posted, 'back_view', '');
-        if (!in_array($view, self::VIEWS, true)) {
-            return '';
-        }
-        return $this->viewUrl($view, [
-            'host' => WebSearchClient::host(self::mStr($posted, 'back_host', '')),
-            'q'    => mb_substr(trim(self::mStr($posted, 'back_q', '')), 0, 200),
-            'p'    => max(1, min(10000, self::mInt($posted, 'back_page', 1))),
-        ]);
     }
 
     /**
@@ -585,32 +482,6 @@ final class AdminWebsearchController extends AbstractController
                     $this->audit->log('websearch.seeds.remove', 'websearch')->drainTo($this->collector);
                 }
                 return $this->viewUrl('seeds');
-            case 'exclude_host':
-            case 'exclude_url':
-            case 'allow_host':
-            case 'allow_url':
-                $action  = self::mStr($posted, 'action', '');
-                $exclude = str_starts_with($action, 'exclude_');
-                $kind    = str_ends_with($action, '_host') ? 'host' : 'url';
-                $value   = self::mStr($posted, 'value', '');
-                if ($kind === 'host') {
-                    $value = WebSearchClient::host($value);
-                }
-                $r = $value === '' ? ['ok' => false, 'changed' => false, 'seeds_removed' => 0] : $this->client->exclude($kind, $value, $exclude);
-                if (!$r['ok']) {
-                    $this->flash->set('error', $this->t->t('admin.websearch.exclude_failed'));
-                } else {
-                    $this->flash->set('success', $this->t->t(match (true) {
-                        $exclude && $kind === 'host' => 'admin.websearch.excluded_host',
-                        $exclude                     => 'admin.websearch.excluded_url',
-                        default                      => 'admin.websearch.allowed',
-                    }, ['seeds' => (string) $r['seeds_removed']]));
-                    if ($r['changed']) {
-                        $this->audit->log($exclude ? 'websearch.exclude' : 'websearch.allow', 'websearch', $kind . ' ' . $value)
-                            ->drainTo($this->collector);
-                    }
-                }
-                return $this->backTo($posted);
             case 'save_lens':
                 $id = self::mInt($posted, 'id', 0);
                 $bad = $this->lenses->save($id, '', self::mStr($posted, 'name', ''), self::mStr($posted, 'description', ''),
