@@ -348,10 +348,10 @@ final class WebSearchClient
     }
 
     /**
-     * The sites in the index, for the admin: each with its pages and when the
-     * last of them was fetched. `sort`: 'pages' (the most first) or 'host'.
+     * The sites in the index, for the admin: each with the title of its front
+     * page, its pages and when the last of them was fetched. `sort`: 'pages' (the most first) or 'host'.
      *
-     * @return array{ok:bool, total:int, page:int, limit:int, hosts:list<array{host:string, pages:int, last_fetched:int}>}
+     * @return array{ok:bool, total:int, page:int, limit:int, hosts:list<array{host:string, title:string, pages:int, last_fetched:int}>}
      */
     public function hosts(string $q, string $sort, int $page, int $limit = 50): array
     {
@@ -366,7 +366,8 @@ final class WebSearchClient
             if ($host === '' || !is_array($row)) {
                 continue;
             }
-            $hosts[] = ['host' => $host, 'pages' => max(0, self::i($row['pages'] ?? null)),
+            $hosts[] = ['host' => $host, 'title' => mb_substr(self::cleanText(self::s($row['title'] ?? null)), 0, 300),
+                        'pages' => max(0, self::i($row['pages'] ?? null)),
                         'last_fetched' => max(0, self::i($row['last_fetched'] ?? null))];
         }
         return ['ok' => true, 'total' => max(0, self::i($d['total'] ?? null)), 'page' => max(1, self::i($d['page'] ?? null, 1)),

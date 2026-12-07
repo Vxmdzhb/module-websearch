@@ -228,8 +228,6 @@ return [
     'admin.websearch.index.remove_site' => 'Togli il sito',
     'admin.websearch.index.remove_page' => 'Togli',
     'admin.websearch.index.all_sites' => 'Tutti i siti',
-    'admin.websearch.index.prev' => 'Precedente',
-    'admin.websearch.index.next' => 'Successiva',
     'admin.websearch.index.n_sites' => '{count} siti (pagina {page} di {pages}).',
     'admin.websearch.index.n_pages' => '{count} pagine (pagina {page} di {pages}).',
     'admin.websearch.removed' => 'Tolti dall\'indice',

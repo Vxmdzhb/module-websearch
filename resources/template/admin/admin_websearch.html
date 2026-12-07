@@ -190,6 +190,7 @@
 {{#engine_down}}<p><em>{{lbl_engine_down}}</em></p>{{/engine_down}}
 {{^engine_down}}
 <p>{{index_summary}}</p>
+{{#index_pager}}{{> pagination}}{{/index_pager}}
 {{^index_of_host}}
 {{^has_host_rows}}<p><em>{{lbl_index_none}}</em></p>{{/has_host_rows}}
 {{#has_host_rows}}
@@ -198,7 +199,7 @@
   <thead><tr><th class="tl">{{lbl_col_site}}</th><th>{{lbl_col_pages}}</th><th class="tl">{{lbl_col_fetched}}</th><th></th></tr></thead>
   <tbody>
   {{#host_rows}}
-  <tr><td><a href="{{pages_url}}">{{host}}</a></td><td>{{pages}}</td><td><small>{{fetched}}</small></td>
+  <tr><td><a href="{{pages_url}}">{{host}}</a>{{#has_title}}<br><small>{{title}}</small>{{/has_title}}</td><td>{{pages}}</td><td><small>{{fetched}}</small></td>
     <td><a href="{{pages_url}}" class="input">{{lbl_show_pages}}</a>
     <form method="POST" action="{{form_action}}" class="inline">
       <input type="hidden" name="prg_id" value="{{prg_id}}">
@@ -245,7 +246,7 @@
   <p><button type="submit" class="input">{{lbl_remove_site}} {{index_host}}</button></p>
 </form>
 {{/index_of_host}}
-<p>{{#has_prev}}<a href="{{prev_url}}">&larr; {{lbl_prev}}</a>{{/has_prev}} {{#has_next}}<a href="{{next_url}}">{{lbl_next}} &rarr;</a>{{/has_next}}</p>
+{{#index_pager}}{{> pagination}}{{/index_pager}}
 {{/engine_down}}
 {{/view_index}}
 

@@ -11,6 +11,7 @@ use AstrX\Http\Request;
 use AstrX\Http\Response;
 use AstrX\I18n\Translator;
 use AstrX\Kernel\AbstractController;
+use AstrX\Pagination\Pagination;
 use AstrX\Result\DiagnosticsCollector;
 use AstrX\Result\Result;
 use AstrX\Routing\UrlGenerator;
@@ -199,8 +200,6 @@ final class AdminWebsearchController extends AbstractController
             'lbl_remove_site'    => 'admin.websearch.index.remove_site',
             'lbl_remove_page'    => 'admin.websearch.index.remove_page',
             'lbl_all_sites'      => 'admin.websearch.index.all_sites',
-            'lbl_prev'           => 'admin.websearch.index.prev',
-            'lbl_next'           => 'admin.websearch.index.next',
             'lbl_removed'        => 'admin.websearch.removed',
             'lbl_removed_intro'  => 'admin.websearch.removed.intro',
             'lbl_removed_none'   => 'admin.websearch.removed.none',
@@ -283,7 +282,8 @@ final class AdminWebsearchController extends AbstractController
             $r = $this->client->hosts($q, $sort, $page, self::PER_PAGE);
             $rows = [];
             foreach ($r['hosts'] as $h) {
-                $rows[] = ['host' => $h['host'], 'pages' => $h['pages'], 'fetched' => $when($h['last_fetched']),
+                $rows[] = ['host' => $h['host'], 'title' => $h['title'], 'has_title' => $h['title'] !== '',
+                           'pages' => $h['pages'], 'fetched' => $when($h['last_fetched']),
                            'pages_url' => $this->viewUrl('index', ['host' => $h['host']])];
             }
             $this->ctx->set('host_rows', $rows);
@@ -296,10 +296,8 @@ final class AdminWebsearchController extends AbstractController
         $this->ctx->set('index_summary', $this->t->t($host !== '' ? 'admin.websearch.index.n_pages' : 'admin.websearch.index.n_sites', [
             'count' => number_format($r['total']), 'page' => (string) min($page, $pages), 'pages' => (string) $pages,
         ]));
-        $this->ctx->set('prev_url', $page > 1 ? $this->viewUrl('index', $args + ['p' => $page - 1]) : '');
-        $this->ctx->set('next_url', $page < $pages ? $this->viewUrl('index', $args + ['p' => $page + 1]) : '');
-        $this->ctx->set('has_prev', $page > 1);
-        $this->ctx->set('has_next', $page < $pages);
+        $this->ctx->set('index_pager', Pagination::pagerFor($page, $pages,
+            fn(int $p): string => $this->viewUrl('index', $args + ['p' => $p])));
     }
 
     /** What was taken out, each with "Allow again". */
