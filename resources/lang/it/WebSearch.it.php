@@ -26,7 +26,7 @@ return [
     'websearch.vertical.images' => 'Immagini',
     'websearch.images.count'    => 'Immagini {from}–{to}',
     'websearch.images.none'     => 'Nessuna immagine trovata. Le immagini si trovano dalla loro descrizione e dalle parole intorno, sulle pagine lette dal crawler.',
-    'websearch.images.note'     => 'Le immagini si caricano direttamente dai siti che le ospitano, che quindi vedono la tua visita. Un clic sull\'immagine la apre; la didascalia apre la pagina in cui si trova.',
+    'websearch.images.note'     => 'Le immagini le scarica questo sito, così i siti che le ospitano non vedono la tua visita. Un clic sull\'immagine la apre sul suo sito; la didascalia apre la pagina in cui si trova.',
     'websearch.order_label'    => 'Ordina',
     'websearch.order.relevance' => 'Rilevanza',
     'websearch.order.newest'    => 'Più recenti',

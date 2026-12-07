@@ -13,6 +13,8 @@ use AstrX\Routing\UrlGenerator;
 use AstrX\Template\TemplateVars;
 use AstrX\WebSearch\Personal\Personalizer;
 use AstrX\WebSearch\WebSearchClient;
+use AstrX\WebSearch\ImageProxy;
+use AstrX\Http\Response;
 use AstrX\Kernel\AbstractController;
 use AstrX\Page\PagePermission;
 use AstrX\Admin\AdminPermission;
@@ -80,6 +82,12 @@ final class WebSearchController extends AbstractController
 
         if ($this->gate->cannot(PagePermission::VIEW)) {
             return $this->notFound();
+        }
+
+        // A picture of the Images tab, fetched by the site (ImageProxy).
+        $img = self::queryStr($this->request, 'img');
+        if ($img !== '') {
+            $this->sendImage($img, self::queryStr($this->request, 'sig'));
         }
 
         $q    = self::queryStr($this->request, 'q');
@@ -150,15 +158,13 @@ final class WebSearchController extends AbstractController
 
         if ($searched && $type === 'images') {
             // Pictures the crawler saw, matched on their alt text, title and the
-            // words around them. They load from their own sites: the page's
-            // Content-Security-Policy lets this one page show them.
+            // words around them. The site fetches them (ImageProxy), so their
+            // sites never see the visitor; without the proxy none are shown.
             $resp = $this->client->images($q, $page, self::IMAGES_PER_PAGE);
-            if ($resp['ok']) {
+            if ($resp['ok'] && ImageProxy::available()) {
                 foreach ($resp['results'] as $im) {
-                    $images[] = $im + ['site_url' => $im['host'] !== '' ? $this->urlGen->toPage($slug, ['site' => $im['host']]) : ''];
-                }
-                if ($images !== []) {
-                    $this->request->attributes()->set('csp_remote_images', true);
+                    $images[] = ['src' => $this->urlGen->toPage($slug, ImageProxy::params($im['src'])), 'link' => $im['src']] + $im
+                        + ['site_url' => $im['host'] !== '' ? $this->urlGen->toPage($slug, ['site' => $im['host']]) : ''];
                 }
                 $total = ($page - 1) * self::IMAGES_PER_PAGE + count($images);
                 if ($page > 1) {
@@ -284,6 +290,21 @@ final class WebSearchController extends AbstractController
                         ], static fn (string $v): bool => $v !== ''))];
         }
         return $links;
+    }
+
+    /** Send the proxied picture, or a 404, and stop. */
+    private function sendImage(string $img, string $sig): never
+    {
+        $pic = ImageProxy::fetch($img, $sig);
+        $response = Response::text($pic['body'] ?? '', $pic === null ? 404 : 200);
+        $h = $response->headers();
+        $h->set('Content-Type', $pic['type'] ?? 'text/plain; charset=utf-8');
+        $h->set('X-Content-Type-Options', 'nosniff');
+        $h->set('Content-Security-Policy', "default-src 'none'; sandbox");
+        $h->set('Referrer-Policy', 'no-referrer');
+        $h->set('Cache-Control', $pic === null ? 'no-store' : 'private, max-age=86400');
+        $response->send()->drainTo($this->collector);
+        exit;
     }
 
     private function siteView(string $slug, string $host): void

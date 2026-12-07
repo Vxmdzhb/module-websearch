@@ -26,7 +26,7 @@ return [
     'websearch.vertical.images' => 'Images',
     'websearch.images.count'    => 'Pictures {from}–{to}',
     'websearch.images.none'     => 'No pictures matched. Pictures are found by their description and the words around them on the pages the crawler has read.',
-    'websearch.images.note'     => 'Pictures load straight from the sites they are on, so those sites see your visit. A click on a picture opens it; its caption opens the page it is on.',
+    'websearch.images.note'     => 'Pictures are fetched by this site, so the sites they are on never see your visit. A click on a picture opens it at its site; its caption opens the page it is on.',
     'websearch.order_label'    => 'Order',
     'websearch.order.relevance' => 'Relevance',
     'websearch.order.newest'    => 'Newest',
