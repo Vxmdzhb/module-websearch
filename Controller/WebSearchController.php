@@ -58,6 +58,8 @@ final class WebSearchController extends AbstractController
     }
 
     /** Vertical tabs offered on the page; the first is the default. */
+    /** Time range → days back. */
+    private const array TIMES = ['d' => 1, 'w' => 7, 'm' => 31, 'y' => 366];
     private const array VERTICALS = ['web', 'news', 'images', 'files'];
 
     /** Pictures on a page of the Images vertical. */
@@ -102,6 +104,13 @@ final class WebSearchController extends AbstractController
         if (!in_array($order, self::ORDERS, true)) {
             $order = 'relevance';
         }
+        // Time range: pages fetched in the last day, week, month or year,
+        // asked of the engine with its own after: operator.
+        $time = self::queryStr($this->request, 'time');
+        if (!isset(self::TIMES[$time])) {
+            $time = '';
+        }
+        $engineQ = $time === '' ? $q : $q . ' after:' . gmdate('Y-m-d', time() - self::TIMES[$time] * 86400);
         // Results per page: a free number input, clamped to a sane range.
         $perPage = self::queryInt($this->request, 'per_page', self::PER_PAGE_DEFAULT);
         $perPage = max(self::PER_PAGE_MIN, min(self::PER_PAGE_MAX, $perPage));
@@ -144,7 +153,7 @@ final class WebSearchController extends AbstractController
         }
         // Carried on every tab / pager / form link so the vertical, order and
         // page size survive navigation.
-        $state = ['type' => $type, 'order' => $order, 'per_page' => $perPage] + ($lensId > 0 ? ['lens' => $lensId] : []);
+        $state = ['type' => $type, 'order' => $order, 'per_page' => $perPage] + ($lensId > 0 ? ['lens' => $lensId] : []) + ($time !== '' ? ['time' => $time] : []);
 
         $searched    = $q !== '';
         $unavailable = false;
@@ -160,7 +169,7 @@ final class WebSearchController extends AbstractController
             // Pictures the crawler saw, matched on their alt text, title and the
             // words around them. The site fetches them (ImageProxy), so their
             // sites never see the visitor; without the proxy none are shown.
-            $resp = $this->client->images($q, $page, self::IMAGES_PER_PAGE);
+            $resp = $this->client->images($engineQ, $page, self::IMAGES_PER_PAGE);
             if ($resp['ok'] && ImageProxy::available()) {
                 foreach ($resp['results'] as $im) {
                     $images[] = ['src' => $this->urlGen->toPage($slug, ImageProxy::params($im['src'])), 'link' => $im['src']] + $im
@@ -179,7 +188,7 @@ final class WebSearchController extends AbstractController
                 $unavailable = true;
             }
         } elseif ($searched) {
-            $resp = $this->client->search($q, $page, $engineType, $engineSort, $perPage, $this->personal->operators($lens));
+            $resp = $this->client->search($engineQ, $page, $engineType, $engineSort, $perPage, $this->personal->operators($lens));
             if ($resp['ok']) {
                 $total    = $resp['total'];
                 $page     = $resp['page'];
@@ -244,6 +253,11 @@ final class WebSearchController extends AbstractController
         $this->ctx->set('cur_per_page',     $perPage);
         $this->ctx->set('verticals',        $this->buildVerticals($slug, $q, $type, $order, $perPage, $lensId));
         $this->ctx->set('order_options',    $this->buildOrderOptions($order));
+        $timeOptions = [['value' => '', 'label' => $this->t->t('websearch.time.any'), 'selected' => $time === '']];
+        foreach (array_keys(self::TIMES) as $k) {
+            $timeOptions[] = ['value' => $k, 'label' => $this->t->t('websearch.time.' . $k), 'selected' => $k === $time];
+        }
+        $this->ctx->set('time_options', $timeOptions);
 
         $this->ctx->set('has_prev', $hasPrev);
         $this->ctx->set('prev_url', $prevUrl);
@@ -460,6 +474,7 @@ final class WebSearchController extends AbstractController
             'lbl_next'        => 'websearch.next',
             'lbl_per_page'    => 'websearch.per_page',
             'lbl_order'       => 'websearch.order_label',
+            'lbl_time'        => 'websearch.time_label',
             'lbl_site_heading'   => 'websearch.site.heading',
             'lbl_site_pages'     => 'websearch.site.pages',
             'lbl_site_first'     => 'websearch.site.first',

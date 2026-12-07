@@ -211,4 +211,10 @@ return [
     'admin.websearch.seeds.crawling' => 'A crawl starts now.',
     'admin.websearch.seeds.removed' => 'Taken out of the seed file.',
     'admin.websearch.seeds.not_there' => 'That address was not in the seed file.',
+    'websearch.time_label' => 'Fetched',
+    'websearch.time.any' => 'Any time',
+    'websearch.time.d' => 'Past day',
+    'websearch.time.w' => 'Past week',
+    'websearch.time.m' => 'Past month',
+    'websearch.time.y' => 'Past year',
 ];

@@ -79,6 +79,11 @@
                     {{#order_options}}<option value="{{value}}"{{#selected}} selected{{/selected}}>{{label}}</option>{{/order_options}}
                 </select>
             </label>
+            <label>{{lbl_time}}
+                <select name="time">
+                    {{#time_options}}<option value="{{value}}"{{#selected}} selected{{/selected}}>{{label}}</option>{{/time_options}}
+                </select>
+            </label>
             <label>{{lbl_per_page}}
                 <input class="w5" type="number" name="per_page" min="1" max="100" value="{{cur_per_page}}">
             </label>

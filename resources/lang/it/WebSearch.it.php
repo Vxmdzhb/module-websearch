@@ -211,4 +211,10 @@ return [
     'admin.websearch.seeds.crawling' => 'Parte ora una scansione.',
     'admin.websearch.seeds.removed' => 'Tolto dal file dei semi.',
     'admin.websearch.seeds.not_there' => 'Quell\'indirizzo non era nel file dei semi.',
+    'websearch.time_label' => 'Scaricate',
+    'websearch.time.any' => 'In qualsiasi momento',
+    'websearch.time.d' => 'Ultimo giorno',
+    'websearch.time.w' => 'Ultima settimana',
+    'websearch.time.m' => 'Ultimo mese',
+    'websearch.time.y' => 'Ultimo anno',
 ];
