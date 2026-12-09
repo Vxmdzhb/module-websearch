@@ -310,13 +310,16 @@ final class WebSearchController extends AbstractController
     private function sendImage(string $img, string $sig): never
     {
         $pic = ImageProxy::fetch($img, $sig);
-        $response = Response::text($pic['body'] ?? '', $pic === null ? 404 : 200);
+        $response = Response::text($pic['body'] ?? '', $pic !== null ? 200 : (ImageProxy::$busy ? 503 : 404));
         $h = $response->headers();
+        if ($pic === null && ImageProxy::$busy) {
+            $h->set('Retry-After', '2');
+        }
         $h->set('Content-Type', $pic['type'] ?? 'text/plain; charset=utf-8');
         $h->set('X-Content-Type-Options', 'nosniff');
         $h->set('Content-Security-Policy', "default-src 'none'; sandbox");
         $h->set('Referrer-Policy', 'no-referrer');
-        $h->set('Cache-Control', $pic === null ? 'no-store' : 'private, max-age=86400');
+        $h->set('Cache-Control', $pic === null ? 'no-store' : 'private, max-age=604800, immutable');
         $response->send()->drainTo($this->collector);
         exit;
     }

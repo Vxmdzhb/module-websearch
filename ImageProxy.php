@@ -15,12 +15,23 @@ namespace AstrX\WebSearch;
  * is pinned to that address, so a DNS answer can't turn it inward), follows
  * no redirect, stops at 4 MB and 8 seconds, and passes only PNG, JPEG, GIF,
  * WebP and AVIF (never SVG, which can carry script), sandboxed and nosniff.
+ *
+ * Each picture is a PHP request, and a page of image results asks for dozens
+ * at once. So at most SLOTS fetches run at a time across the whole site (a
+ * lock file per slot); a request that finds every slot taken gets a quick
+ * 503 instead of holding a PHP worker while it waits, and a slow remote
+ * server is dropped after a few seconds. The site's other pages keep their
+ * workers.
  */
 final class ImageProxy
 {
     private const string KEY   = 'websearch.img_key';
     private const int MAX_BYTES = 4 << 20;
     private const array TYPES  = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'];
+    private const int SLOTS = 4;
+
+    /** Set by fetch(): whether it gave up because every slot was busy. */
+    public static bool $busy = false;
 
     /** Whether pictures can go through the proxy here (a session and curl). */
     public static function available(): bool
@@ -57,6 +68,24 @@ final class ImageProxy
             return null;
         }
         $port = (int) ($parts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        // The session is only needed for the mac: let it go before the fetch.
+        session_write_close();
+        $slot = self::takeSlot();
+        if ($slot === null) {
+            self::$busy = true;
+            return null;
+        }
+        try {
+            return self::download($url, $host, $port);
+        } finally {
+            flock($slot, LOCK_UN);
+            fclose($slot);
+        }
+    }
+
+    /** @return array{type:string, body:string}|null */
+    private static function download(string $url, string $host, int $port): ?array
+    {
         $ip = self::publicAddress(trim($host, '[]'));
         if ($ip === null) {
             return null;
@@ -67,8 +96,11 @@ final class ImageProxy
             CURLOPT_RESOLVE         => [$host . ':' . $port . ':' . (str_contains($ip, ':') ? '[' . $ip . ']' : $ip)],
             CURLOPT_PROTOCOLS       => CURLPROTO_HTTP | CURLPROTO_HTTPS,
             CURLOPT_FOLLOWLOCATION  => false,
-            CURLOPT_CONNECTTIMEOUT  => 4,
-            CURLOPT_TIMEOUT         => 8,
+            CURLOPT_CONNECTTIMEOUT  => 3,
+            CURLOPT_TIMEOUT         => 6,
+            // under 2 KB/s for 3 seconds: give up
+            CURLOPT_LOW_SPEED_LIMIT => 2048,
+            CURLOPT_LOW_SPEED_TIME  => 3,
             CURLOPT_USERAGENT       => 'Mozilla/5.0 (compatible; AstrX image proxy)',
             CURLOPT_HTTPHEADER      => ['Accept: image/avif,image/webp,image/png,image/jpeg,image/gif'],
             CURLOPT_WRITEFUNCTION   => static function ($ch, string $chunk) use (&$body): int {
@@ -87,6 +119,23 @@ final class ImageProxy
             return null;
         }
         return ['type' => $type, 'body' => $body];
+    }
+
+    /** @return resource|null  a held slot lock, or null when all are busy */
+    private static function takeSlot(): mixed
+    {
+        $dir = sys_get_temp_dir();
+        foreach (range(1, self::SLOTS) as $i) {
+            $h = @fopen($dir . '/astrx-image-proxy.' . $i . '.lock', 'c');
+            if ($h === false) {
+                continue;
+            }
+            if (flock($h, LOCK_EX | LOCK_NB)) {
+                return $h;
+            }
+            fclose($h);
+        }
+        return null;
     }
 
     private static function mac(string $url): string
